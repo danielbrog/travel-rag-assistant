@@ -1,0 +1,33 @@
+# Local and CI Postgres + pgvector. Start from backend/: docker compose up -d --wait
+#
+# The image tag must match the pgvector version Neon runs (checked 2026-12-10: 0.8.7 on
+# Postgres 18). Bump it by hand when Neon upgrades (ADR 0010).
+#
+# No password (trust auth): the secret scan blocks passworded database URLs in committed
+# files, and this database listens on 127.0.0.1 only and holds public Wikivoyage text.
+name: travel-guide
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18
+    container_name: travel-guide-db
+    environment:
+      POSTGRES_USER: travel
+      POSTGRES_DB: travel
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker, so mount the parent.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: on first start the image runs a temporary socket-only server, which a plain
+      # pg_isready would report as ready before 127.0.0.1:5432 accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U travel -d travel"]
+      start_period: 5s
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:

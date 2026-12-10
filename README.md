@@ -54,6 +54,21 @@ uv run ruff format .    # format
 
 No API keys are needed yet. Settings come from environment variables; `backend/.env.example` lists them, and you can copy it to `backend/.env` to change them.
 
+### The database
+
+The local database is PostgreSQL 18 with pgvector in Docker, the same versions as production on Neon. You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Windows, with the WSL 2 engine). From `backend/`:
+
+```
+docker compose up -d --wait                  # start Postgres + pgvector on 127.0.0.1:5432
+uv run python -m travel_guide.db.migrate     # create or update the tables
+uv run pytest -m db                          # database tests (plain `uv run pytest` runs them too)
+docker compose down                          # stop it; add -v to also delete its data
+```
+
+The local database has no password and only listens on your own machine. The app uses it by default, so `.env` doesn't need `DATABASE_URL`. To run migrations (or later, ingest) against Neon, put Neon's direct connection URL in `backend/.env`.
+
+The database tests never read `.env`. They use `TEST_DATABASE_URL` (default: the local Docker database), refuse any server but this machine, and work in a throwaway `travel_test` database that they create and drop. Without Docker running they're skipped, unless the `CI` environment variable is set (as GitHub Actions does), in which case they fail.
+
 ## How it's built
 
 I plan the larger picture and the architecture decisions myself, and build with Claude Code in small pull requests so I can scrutinize the code being built and make sure it's to the specifications I expect. Each design decision is written up in [`docs/decisions/`](docs/decisions/), and the planning and review agents are in [`.claude/`](.claude/).

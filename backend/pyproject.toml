@@ -6,6 +6,7 @@ license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.166,<1",
+    "psycopg[binary]>=3.3,<4",
     "pydantic-settings>=2.16,<3",
     "uvicorn>=0.56,<1",
 ]

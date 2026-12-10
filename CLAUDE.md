@@ -68,7 +68,7 @@ Reasoning: ADR 0009.
 
 ## Layout
 
-- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests.
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations.
 - `frontend/`: the Angular chat page.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
@@ -107,10 +107,15 @@ Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
 - `uv sync`: install Python and the packages
 - `uv run uvicorn travel_guide.main:app --reload`: run the API at `http://localhost:8000` (try `/api/health`)
 - `uv run pytest`: run the tests (`-m "not db"` skips the ones that need Postgres)
+- `docker compose up -d --wait`: start the local Postgres + pgvector (`docker compose down` stops it; `-v` also wipes its data)
+- `uv run python -m travel_guide.db.migrate`: apply the SQL migrations in `src/travel_guide/db/migrations/` (forward only; ADR 0010)
+- `uv run pytest -m db`: the database tests; they use `TEST_DATABASE_URL` (default local), never `.env`, and only a throwaway `travel_test` database on this machine
 - `uv run ruff check .` and `uv run ruff format .`: lint and format
 
 Backend deploy contract: every route carries the `/api` prefix; in Lambda, uvicorn listens on port 8080 with `AWS_LWA_READINESS_CHECK_PATH=/api/health`, and `AWS_LWA_REMOVE_BASE_PATH` stays unset. `/api/health` is liveness only (no database, no Claude).
 
 A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs `ruff format` on backend Python files after each edit. Lint stays with CI and release-checker.
 
-Still to come: start the database, run ingest, run the front end.
+The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
+
+Still to come: run ingest, run the front end.
