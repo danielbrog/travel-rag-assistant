@@ -71,18 +71,16 @@ Each step waits for Daniel where it says so. Never skip ahead.
 - Stage files by name, never `git add -A`. Never stage `plans/`, `*.local.md`,
   `.mcp.json` or `.claude/settings.local.json`.
 - Write the message to a file in the scratchpad and commit with `git commit -F <file>`: a title
-  that describes the change (no milestone numbers), a blank line, then the Co-Authored-By line
-  the session's attribution instructions give.
+  that describes the change (no milestone numbers), then optionally a blank line and a few short
+  bullets. No Co-Authored-By line.
 
 ## 7. Push and open the PR
 - `git push -u origin <branch>`.
-- Write a short PR body to a scratchpad file (from release-checker's draft when it ran). Daniel
-  reads the diff, so no per-file list:
-  - One to three sentences: what changed and why.
-  - **Checks:** a ticked list of what really passed. Never claim anything ran in CI unless it
-    did.
-  - The deploy order, only when the backend API and the front end or infra both changed.
-  - End with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- Write the PR body to a scratchpad file (from release-checker's draft when it ran): **only a
+  short bullet list** of what changed. It pre-fills the squash commit on `main`, so no Checks
+  list, no "Generated with Claude Code" line, no Co-Authored-By line and no per-file list.
+  Add a deploy-order bullet only when the backend API and the front end or infra both changed.
+  Report what the checks found to Daniel in the chat instead.
 - `gh pr create --base main --title "<title>" --body-file <file>`. If `gh` isn't installed or
   signed in, print a pre-filled compare link instead
   (`https://github.com/danielbrog/travel-rag-assistant/compare/main...<branch>?expand=1&title=…&body=…`,
