@@ -1,0 +1,29 @@
+# Decision records
+
+Short records of the significant design decisions in this project: the context, what was decided, the alternatives, and the consequences. A decision that changes later gets a new record that supersedes the old one, so the history stays readable.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-wikivoyage-as-data-source.md) | Wikivoyage as the data source | Accepted |
+| [0002](0002-embeddings-minilm-and-fastembed.md) | MiniLM embeddings with fastembed for ingestion and queries | Accepted |
+| [0003](0003-chunks-and-metadata.md) | Text and listing chunks with metadata filters | Accepted |
+| [0004](0004-postgres-pgvector-on-neon.md) | PostgreSQL + pgvector, hosted on Neon | Accepted |
+| [0005](0005-serverless-deployment.md) | Serverless deployment on AWS at travel.danielbrog.ca | Accepted |
+| [0006](0006-terraform.md) | Terraform for infrastructure | Accepted |
+| [0007](0007-angular-front-end.md) | Angular front end | Accepted |
+| [0008](0008-cost-and-abuse-guards.md) | Access code, daily cap, throttling and budget | Accepted |
+| [0009](0009-session-history-and-privacy.md) | Session-only chat history, no logging or analytics | Accepted |
+
+## Template
+
+```
+# NNNN. Title
+
+- Status: Proposed | Accepted | Superseded by NNNN
+- Date: YYYY-MM-DD
+
+## Context
+## Decision
+## Alternatives considered
+## Consequences
+```

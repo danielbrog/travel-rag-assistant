@@ -1,0 +1,31 @@
+name: PR checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # PRs are scanned against their base branch; pushes to main against the previous commit.
+      # On the first push there is no previous commit, and the script scans everything.
+      - name: Scan added lines for secrets
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: python3 -I scripts/scan_secrets.py "$BASE"
+
+  # Backend, front-end and Terraform jobs are added by the slices that create those folders.

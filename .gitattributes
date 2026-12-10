@@ -1,0 +1,20 @@
+# Store text with LF line endings so scripts and hooks run the same on Windows, Linux and CI.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never convert or diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.bz2 binary
+*.gz binary
+*.zip binary
+*.onnx binary
