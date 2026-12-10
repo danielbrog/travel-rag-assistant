@@ -1,0 +1,81 @@
+# Developer guide
+
+How to set up, run and test Brog's Travel Guide on your own machine. The [README](../README.md) has the short version. Steps for ingest, the front end and the infrastructure are added here by the pull requests that build them.
+
+## What you need
+
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)**: runs the Python backend. It installs Python 3.12 itself.
+- **[Docker Desktop](https://www.docker.com/products/docker-desktop/)**: runs the local database. On Windows it uses WSL 2:
+  1. Check that virtualization is on: `(Get-CimInstance Win32_ComputerSystem).HypervisorPresent` in PowerShell should print `True`. (`Win32_Processor`'s `VirtualizationFirmwareEnabled` reads `False` once Windows runs its own hypervisor, even though virtualization is on, so don't go by that one.) If it's off, turn on Intel VT-x or AMD SVM in the BIOS.
+  2. `wsl --install` (as administrator), then restart, unless `wsl --status` already shows `Default Version: 2`.
+  3. `winget install -e --id Docker.DockerDesktop`, start Docker Desktop and keep the WSL 2 engine.
+  4. Check with `docker compose version`. Docker Desktop must be running for any `docker` command to work.
+
+## One-time setup
+
+From the repository root:
+
+```
+git config core.hooksPath .githooks   # turn on the pre-commit secret scan for this clone
+```
+
+From `backend/`:
+
+```
+uv sync                               # install Python 3.12 and the packages
+```
+
+## Backend
+
+From `backend/`:
+
+```
+uv run uvicorn travel_guide.main:app --reload   # the API at http://localhost:8000
+uv run pytest                                   # all tests (database tests need the database)
+uv run pytest -m "not db"                       # only the tests that need no database
+uv run ruff check .                             # lint
+uv run ruff format .                            # format
+```
+
+http://localhost:8000/api/health should show `{"status":"ok"}`, and http://localhost:8000/api/docs shows the API docs. The health check never touches the database.
+
+## Database
+
+The local database is PostgreSQL 18 with pgvector 0.8.7 in Docker (`backend/docker-compose.yml`), the same versions as production on Neon. It has no password and only listens on your own machine (127.0.0.1); it holds public Wikivoyage text. From `backend/`:
+
+```
+docker compose up -d --wait                  # start it and wait until it's ready
+uv run python -m travel_guide.db.migrate     # create or update the tables
+docker compose down                          # stop it (the data is kept)
+docker compose down -v                       # stop it and delete its data
+```
+
+`migrate` prints each file it applies, or `up to date`. Running it again is always safe.
+
+### Database tests
+
+`uv run pytest -m db` runs the tests that need Postgres. They:
+
+- never read `.env` or `DATABASE_URL`. They use `TEST_DATABASE_URL`, which defaults to the local Docker database.
+- refuse any server but this machine, so they can never reach Neon.
+- create a throwaway `travel_test` database, migrate it, and drop it afterwards. Your own `travel` database is left alone.
+- are skipped when the database isn't running, unless the `CI` environment variable is set (GitHub Actions sets it), in which case they fail.
+
+### Adding a migration
+
+Migrations are numbered SQL files in `backend/src/travel_guide/db/migrations/`, applied in order and recorded in the `schema_migrations` table ([ADR 0010](decisions/0010-database-schema-and-migrations.md)).
+
+- Add a new file with the next number, such as `0002_add_something.sql` (four digits, then lowercase letters, digits and underscores).
+- Never edit or delete a file that has been applied anywhere: Neon would keep the old version, and a fresh database would get the new one.
+- Each file runs inside a transaction, so don't put `BEGIN`/`COMMIT` or `CREATE INDEX CONCURRENTLY` in it.
+- To start again from an empty local database: `docker compose down -v`, then `up` and `migrate`.
+
+## Settings and Neon
+
+Settings come from environment variables, listed in `backend/.env.example`. To change them locally, copy it to `backend/.env` (git-ignored). Locally you don't need any: the defaults point at the Docker database.
+
+- **Database URL:** the default is `postgresql://travel@127.0.0.1:5432/travel`. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds.
+- **Neon:** Neon gives two URLs for the same database.
+  - The **direct** URL is for running `migrate` (and later ingest) from your machine: put it in `backend/.env` as `DATABASE_URL`, then remove it when you're done.
+  - The **pooled** URL (its host contains `-pooler`) is for the deployed app, which reads it from AWS SSM.
+- **Secrets:** never commit a URL with a password, or any key. The pre-commit hook runs `scripts/scan_secrets.py`, which blocks them; run it by hand with `py -3 -I scripts/scan_secrets.py` (Windows) or `python3 -I scripts/scan_secrets.py`.
