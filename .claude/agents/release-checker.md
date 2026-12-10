@@ -114,12 +114,10 @@ quote the value.
 3. **Checks:** one line each: ruff check, ruff format, pytest, pytest db, front-end build,
    front-end tests, terraform fmt, terraform validate, secret scan. For each: passed, failed,
    or **skipped** with the reason. Mention retries if any.
-4. **Draft PR description** in Markdown, short (Daniel reads the diff, so no file list):
-   - One to three sentences: what changed and why.
-   - **Checks:** only the checks that ran, ticked as they came out. Never claim anything ran
-     in CI. For deployable changes, add "Tried locally" unticked.
-   - The deploy order, only when the backend API and the front end (or infra) both changed.
-   - End with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+4. **Draft PR description:** only a short bullet list of what changed (it pre-fills the squash
+   commit on `main`). No Checks list, no "Generated with Claude Code" line, no Co-Authored-By
+   line, no file list. Add a deploy-order bullet only when the backend API and the front end
+   (or infra) both changed.
 
 Commit titles in this repo describe the change, with no milestone numbers. If a commit on the
 branch has one, point it out.
