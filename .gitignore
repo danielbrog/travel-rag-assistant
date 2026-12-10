@@ -1,0 +1,116 @@
+# ============================================================
+# Secrets: never commit
+# ============================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Local assistant config (CLAUDE.md and .claude/ are shared; these are per-machine)
+CLAUDE.local.md
+.claude/settings.local.json
+.mcp.json
+
+# Local notes and planning files (not part of the project)
+plans/
+*.local.md
+
+# ============================================================
+# Python (FastAPI backend)
+# ============================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Test / lint / type-check caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ============================================================
+# Node / Angular (front end)
+# ============================================================
+node_modules/
+frontend/dist/
+frontend/out-tsc/
+.angular/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ============================================================
+# RAG data, models and database
+# ============================================================
+# Local Postgres/pgvector volume if bind-mounted into the repo
+pgdata/
+postgres-data/
+
+# Locally cached embedding models (sentence-transformers / Hugging Face)
+models/
+.cache/
+
+# Generated artifacts (embeddings dumps, processed chunks)
+data/processed/
+*.npy
+*.faiss
+
+# Raw source data (Wikivoyage dump, ~100 MB): re-download with the ingest script
+data/raw/
+*.xml.bz2
+
+# ============================================================
+# Terraform (infra/)
+# ============================================================
+# Keep .terraform.lock.hcl committed (pins provider versions)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# ============================================================
+# Editors / OS
+# ============================================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+logs/
+*.log

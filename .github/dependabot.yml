@@ -1,0 +1,13 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Added by the slices that create each part:
+  #   uv (backend/), npm (frontend/), terraform (infra/), docker (backend/ image)

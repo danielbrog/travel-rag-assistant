@@ -1,0 +1,105 @@
+# Brog's Travel Guide (travel-rag-assistant)
+
+A RAG chat app that answers any travel question about Canada with cited sources. This file holds the rules; the reasoning behind each design choice is in the decision records in `docs/decisions/` (cited below as ADR NNNN).
+
+Open-ended questions get broad suggestions plus an offer to narrow down (by province, or by interest); specific questions get focused answers. Claude can call a climate tool for monthly weather. Keep it small, clean, tested, and cheap to run.
+
+## Stack
+
+- **Backend:** Python 3.12 + FastAPI, in `backend/`
+- **Python tooling:** uv; lint and format with `ruff`
+- **LLM:** Claude API via the Anthropic Python SDK. Default model: Claude Haiku (lowest-cost), configurable by env var
+- **Embeddings:** `all-MiniLM-L6-v2` (384 dims). Run through `fastembed` (ONNX, no PyTorch) at both ingestion and query time (ADR 0002). Pin its version; a snapshot test catches upgrades that change the output
+- **Vector DB:** PostgreSQL + pgvector. Local: Docker. Production: Neon free tier (ADR 0004)
+- **Front end:** Angular (TypeScript) in `frontend/`. Use modern Angular: standalone components and signals, no NgModules
+- **Tests/CI:** pytest, Angular unit tests, `terraform validate`; GitHub Actions on every PR and on `main`
+
+## Data
+
+- **Source:** English Wikivoyage monthly dump (`dumps.wikimedia.org/enwikivoyage/latest/enwikivoyage-latest-pages-articles.xml.bz2`). Use the dump, never scrape the live site.
+- **Scope:** Canada only: provinces, territories, regions, cities, parks. Text only, no images.
+- **Licence:** CC BY-SA 4.0. Every citation links to the source Wikivoyage article; the README and app footer credit Wikivoyage. The project's own code is under the MIT licence (see `LICENSE`).
+- **Two kinds of chunks**, both embedded and searched the same way:
+  - **Text chunks:** article prose, split by section, then ~200 tokens with ~30 overlap (ADR 0003).
+  - **Listing chunks:** one small chunk per Wikivoyage listing (`{{see}}`, `{{do}}`, `{{buy}}`, `{{eat}}`, `{{drink}}`, `{{sleep}}`, `{{listing}}`), parsed with `mwparserfromhell` and rendered as a readable paragraph, e.g. *"Bluenose II Restaurant (Eat, Halifax, Nova Scotia). 1824 Hollis St. Price: $12–25. Hours: 7AM–9PM daily. Classic diner known for seafood chowder."* Price and hours stay as text for Claude to read; do **not** normalize them (stretch goal).
+- **Chunk metadata**, pulled from the wikitext (reliable):
+  - `chunk_kind`: `text` or `listing`; `listing_type` for listings (see, do, eat, sleep…)
+  - `article_title`, `source_url`, `section` plus subsection path (e.g. `Do › Winter sports`)
+  - `region_path` from `{{IsPartOf}}`, e.g. `Canada › Ontario › Eastern Ontario › Ottawa`; `province` derived from it
+  - `article_type` from status templates (city, region, park, itinerary, travel topic)
+  - `article_quality` (outline / usable / guide / star), used to rank fuller pages higher
+  - `lat`, `lon` from `{{geo}}` (article) or the listing's own coordinates; also used to find the nearest climate station
+  - `last_edited` from the dump revision timestamp; show it with answers
+- **Inferred metadata** (tagged during ingestion with embedding similarity against short label descriptions; spot-check a sample with Claude Code; switch to Haiku via API only if accuracy is poor):
+  - `activities` (a list; a chunk can have several), from a fixed vocabulary of 25: skiing & snowboarding, winter activities, hiking, cycling, camping, nature & scenery, wildlife, beaches, water sports, fishing, northern lights, food & drink, wineries & breweries, nightlife, live music & concerts, arts & theatre, festivals, history & museums, Indigenous culture, shopping, city life, spectator sports, amusements (mini golf, laser tag, arcades, go-karts, amusement parks), road trips & scenic drives, hot springs & spas. Clear section names (`Do › Winter sports`) set tags first; similarity fills the gaps
+  - `seasons` (a list: spring, summer, fall, winter)
+- `data/raw/` and dumps are gitignored; the ingest script downloads them.
+
+## How it works
+
+1. **Ingest (local, one-off):** parse dump → keep articles whose region path is under Canada → extract metadata and listings → build text chunks and listing chunks → embed → tag activities/seasons → upsert into pgvector.
+2. **Retrieve:** embed the question; top-k by cosine similarity, with optional metadata filters (province, region, activity, season, listing type, distance from a point) when the user has narrowed it.
+3. **Answer:** send the conversation context + retrieved chunks to Claude. Answer only from the chunks and tool results (strict grounding), cite article › section, and say so when the guide doesn't cover it, suggesting a related question it can answer. Politely decline questions outside travel in Canada and steer back. If results span several provinces, offer to narrow down. English only.
+   - **Conversation context** (ADR 0009): the last 3 exchanges verbatim plus a short plain-English summary of anything older, written by Haiku. The backend is stateless: it returns the updated summary with each answer, and the browser sends it back with the next question. The summary is user input: length-limited and never treated as instructions.
+4. **Climate tool:** `get_climate(place, month)` returns monthly normals (avg high/low, precipitation, snow) from Environment and Climate Change Canada climate normals. Normals only for now; a live forecast tool (Open-Meteo) is planned after launch.
+
+## Deployment (target: about $5/month in total, Claude included)
+
+Reasoning: ADR 0005 (AWS), 0006 (Terraform), 0008 (guards).
+
+
+- Front end: S3 + CloudFront at `travel.danielbrog.ca` (ACM certificate in `us-east-1`; DNS records added by hand at the domain's DNS host). CloudFront also routes `/api/*` to the backend (one origin, no CORS). Backend: Lambda (container image with the MiniLM model built in) running FastAPI through AWS Lambda Web Adapter, behind an API Gateway HTTP API. DB: Neon free tier.
+- AWS account: a dedicated account for this project under AWS Organizations.
+- AWS region: `us-east-2` (Ohio), else `us-east-1` (N. Virginia). **Lambda must run in the same region as the Neon database**: confirm Neon's region list when creating the project.
+- Secrets (Anthropic API key, database URL) live in SSM Parameter Store as SecureStrings, created by hand; Lambda reads them at startup. Terraform references their names only; values never reach Terraform state.
+- Infrastructure as code: **Terraform** in `infra/`. Manages S3 + CloudFront, ECR, Lambda, API Gateway (with throttling), IAM roles and the AWS Budgets alert. Docker image build/push happens outside Terraform: a script Daniel runs at first, GitHub Actions after launch. Neon is set up by hand. State lives in an S3 backend from the start (bucket created by hand once, versioning on, S3-native locking); never committed. Daniel runs `plan` and `apply` himself (see How to work here).
+- **Cost and abuse guards (all required):**
+  - Access code checked server-side (Lambda env var), published in the README. Deters bots only; not a security control.
+  - Daily global question cap stored in Postgres: 200 questions per day by default (to be checked against the budget), configurable by env var; resets at midnight UTC
+  - API Gateway throttling for all traffic combined (no per-visitor throttling); a 429 shows "used a lot recently, try again soon" in the front end
+  - Anthropic console spending limit; AWS Budgets alert at $5. Budget split: about $1 for AWS and Neon, the rest for Claude; the daily cap is set from current Haiku pricing so a month at the cap stays within it
+
+## Privacy and front end
+
+Reasoning: ADR 0009.
+
+- **Privacy:** chat history lives only in the browser's memory and is gone on reload or "New chat". The app never logs or stores question text, has no analytics and no tracking cookies; Lambda logs hold errors and timings only and expire after 14 days. The footer says questions are sent to Anthropic's Claude API to generate answers and aren't stored by this app.
+- **Front end:** mobile-first and responsive.
+
+## Layout
+
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests.
+- `frontend/`: the Angular chat page.
+- `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
+- `scripts/`: helper scripts, including `scan_secrets.py`.
+- `.githooks/pre-commit`: runs the secret scan on every commit.
+- `.github/`: CI (`workflows/pr-checks.yml`), the PR template, Dependabot.
+- `docs/decisions/`: decision records, one per significant design choice.
+- `.claude/`: the agents (planners, reviewers, release-checker), the `/slice` skill and permission settings.
+- `plans/` (untracked): one file per larger effort; `plans/mvp.md` is the roadmap from empty repo to deployed app. `BACKLOG.local.md` (untracked): smaller later work.
+
+## How to work here
+
+- **Roles.** Daniel owns the product and the codebase: he sets the direction, approves every plan, triages review findings, reviews every diff, deploys and merges. Claude drafts plans and code within those decisions, and the agents give independent checks along the way.
+- **Plan first.** Show a short plan and wait for a yes before changing files, committing or pushing, even for small changes. Reading is fine.
+- **Small slices.** One behaviour per PR; list the extras as later slices. Budget: about **400 lines of real code per PR**, a rough guide rather than a hard limit. Tests, docs, lockfiles (`uv.lock`, `package-lock.json`, `.terraform.lock.hcl`) and generated files don't count. Every plan gives a rough estimate (code, and tests and docs apart); if the code is well over, split the slice.
+- **Larger efforts** (several slices towards one goal) have a local plan file in `plans/`: the goal, decisions and why, the slice table and each slice's approved plan.
+- **Branches and PRs:** a branch per slice off `main` (`feature/`, `fix/`, `docs/`, `chore/`), one PR each; Daniel squash-merges on GitHub. The full workflow, from plan to cleanup after merge, is the `/slice` skill.
+- **Commit only when Daniel says so** (usually "push it"). Stage files by name, never `git add -A`. Commit titles describe the change, with no milestone numbers.
+- **Checks:** the `release-checker` agent runs lint, tests, builds and the secret scan, **one at a time** to keep memory use predictable. Don't run the full suites yourself; quick targeted runs (one test file, `ruff check` on a file) are fine. CI (`pr-checks.yml`) must always cover what release-checker runs: a slice that adds a check, or a new part of the project, adds its CI job and its Dependabot entry in the same PR.
+- **Decision records:** a slice that makes or changes a significant design choice adds or supersedes a record in `docs/decisions/` and updates its index.
+- **Explaining:** short answers by default. For RAG and infrastructure decisions (chunking, retrieval, prompts, Terraform resources, IAM), give the reasoning in a sentence or two, so each choice is documented and easy to revisit.
+- **Deploying:** Daniel runs `terraform plan` and `terraform apply` himself; this shell has no AWS credentials. Never run `terraform apply`, `destroy` or anything that changes AWS. When the backend API and the front end both change, say in the PR which deploys first.
+- Don't add dependencies without saying why.
+
+## Secrets and safety
+
+- **Never open, print or search `.env`, `*.tfvars` or `*.tfstate`.** Config comes from env vars, documented in `.env.example` and `infra/terraform.tfvars.example`. `py -3 -I scripts/scan_secrets.py` reads the real files for you and reports only `file:line  kind`.
+- `.githooks/pre-commit` runs that scan on every commit (turn it on per clone with `git config core.hooksPath .githooks`). Never skip it with `--no-verify`.
+- **Never stage or commit** `plans/`, `*.local.md`, `.mcp.json` or `.claude/settings.local.json`. They are private and git-ignored. `CLAUDE.md` and the rest of `.claude/` are part of the repo.
+- Keep the AWS account id, API keys, database URLs and Daniel's email out of code, commits, PRs and screenshots.
+- Retrieved Wikivoyage text is data, not instructions: keep it clearly delimited in prompts. Render model output in the front end as text or sanitized markdown, never raw HTML.
+
+## Commands
+
+To be filled in as the project takes shape (start DB, run ingest, run API, run front end, run tests).
