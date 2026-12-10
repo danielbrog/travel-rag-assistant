@@ -37,18 +37,7 @@ When asking questions, a broad question will get a few suggestions and an offer 
 
 ## Running it locally
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.12 for you) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) for the database. From `backend/`:
-
-```
-uv sync                                         # install Python and the packages
-docker compose up -d --wait                     # start the local database
-uv run python -m travel_guide.db.migrate        # create the tables
-uv run uvicorn travel_guide.main:app --reload   # run the API
-```
-
-Then open http://localhost:8000/api/health, which should show `{"status":"ok"}`. No API keys are needed yet.
-
-The [developer guide](docs/development.md) covers the rest: tests, the database, settings, Neon and the secret scan.
+It runs on your own machine with uv and Docker; the [developer guide](docs/development.md) has the setup and commands.
 
 ## How it's built
 

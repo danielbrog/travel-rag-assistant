@@ -1,6 +1,19 @@
 # Developer guide
 
-How to set up, run and test Brog's Travel Guide on your own machine. The [README](../README.md) has the short version. Steps for ingest, the front end and the infrastructure are added here by the pull requests that build them.
+How to set up, run and test Brog's Travel Guide on your own machine. Steps for ingest, the front end and the infrastructure are added here by the pull requests that build them.
+
+## Quick start
+
+With uv and Docker Desktop installed (see [What you need](#what-you-need)), from `backend/`:
+
+```
+uv sync                                         # install Python and the packages
+docker compose up -d --wait                     # start the local database
+uv run python -m travel_guide.db.migrate        # create the tables
+uv run uvicorn travel_guide.main:app --reload   # run the API
+```
+
+Then open http://localhost:8000/api/health, which should show `{"status":"ok"}`. No API keys are needed yet.
 
 ## What you need
 
