@@ -53,7 +53,23 @@ jobs:
       - name: Check formatting
         run: uv run --no-sync ruff format --check . ../scripts
 
-      - name: Tests
+      - name: Tests (no database)
         run: uv run --no-sync pytest -m "not db"
+
+      # The same compose file as local work, so the image tag lives in one place (ADR 0010).
+      - name: Start database
+        run: docker compose up -d --wait
+
+      # Smoke test of the CLI entry point; the db tests migrate their own throwaway database.
+      - name: Apply migrations
+        run: uv run --no-sync python -m travel_guide.db.migrate
+
+      # GitHub sets CI, which makes the db tests fail rather than skip if they can't connect.
+      - name: Database tests
+        run: uv run --no-sync pytest -m db
+
+      - name: Database logs
+        if: failure()
+        run: docker compose logs db
 
   # Front-end and Terraform jobs are added by the slices that create those folders.

@@ -63,10 +63,12 @@ uv run --directory backend ruff format --check . ../scripts
 uv run --directory backend pytest -m "not db"
 ```
 
-Then, **only if** the local Postgres container is running (`docker ps` shows it), also run
+Then, **only if** the local Postgres container is running
+(`docker ps --filter name=travel-guide-db --filter status=running` lists it), also run
 `uv run --directory backend pytest -m db`. Otherwise report the `db` tests as skipped:
-"database not running". Exit code 5 from `pytest -m db` means no `db` tests exist yet:
-report "no db tests", not a failure.
+"database not running (start it with `docker compose up -d --wait` from `backend/`)".
+The db tests create and drop their own `travel_test` database, so no migrate step is needed.
+Exit code 5 from `pytest -m db` means no `db` tests were collected: report it as a failure.
 
 - ruff: give the first few problems with file and line.
 - pytest: report `N passed, M failed, K skipped`, and each failure's name and message.

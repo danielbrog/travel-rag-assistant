@@ -19,6 +19,11 @@ class Settings(BaseSettings):
 
     log_level: LogLevel = "INFO"  # env: LOG_LEVEL
 
+    # env: DATABASE_URL. Default: the local Docker database (backend/docker-compose.yml).
+    # For migrate and ingest against Neon, use its direct URL; the deployed app gets the
+    # pooled URL from SSM (ADR 0010). Never log it.
+    database_url: str = "postgresql://travel@127.0.0.1:5432/travel"
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _upper_case(cls, value: object) -> object:
