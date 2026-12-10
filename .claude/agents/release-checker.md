@@ -58,14 +58,15 @@ finished is not a pass.
 From the project root, one at a time:
 
 ```
-uv run --directory backend ruff check .
-uv run --directory backend ruff format --check .
+uv run --directory backend ruff check . ../scripts
+uv run --directory backend ruff format --check . ../scripts
 uv run --directory backend pytest -m "not db"
 ```
 
 Then, **only if** the local Postgres container is running (`docker ps` shows it), also run
 `uv run --directory backend pytest -m db`. Otherwise report the `db` tests as skipped:
-"database not running".
+"database not running". Exit code 5 from `pytest -m db` means no `db` tests exist yet:
+report "no db tests", not a failure.
 
 - ruff: give the first few problems with file and line.
 - pytest: report `N passed, M failed, K skipped`, and each failure's name and message.

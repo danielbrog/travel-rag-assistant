@@ -127,8 +127,10 @@ def main() -> int:
                 findings.add((path, number, f"value of {name}"))
 
     label = requested if base == requested else f"{requested} (not found: scanned everything)"
-    print(f"Scanned {scanned} added lines since {label}, checking {len(PATTERNS)} patterns "
-          f"and {len(secrets)} local values.")
+    print(
+        f"Scanned {scanned} added lines since {label}, checking {len(PATTERNS)} patterns "
+        f"and {len(secrets)} local values."
+    )
     for path, number, kind in sorted(findings):
         print(f"  {path}:{number}  {kind}")
     print("CLEAN" if not findings else f"{len(findings)} finding(s); values not shown.")

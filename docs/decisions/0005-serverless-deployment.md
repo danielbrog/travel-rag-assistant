@@ -14,7 +14,7 @@ The app should be publicly reachable at low traffic for about $5 a month in tota
 - **Account:** a dedicated AWS account for this project under AWS Organizations, so its bill and budget alert cover only this app.
 - **One origin:** CloudFront serves the site and routes `/api/*` to API Gateway, so the browser talks to a single address. No CORS setup is needed, and the raw API Gateway URL isn't the public entry point.
 - **Domain:** `travel.danielbrog.ca`. Terraform requests a free ACM certificate (in `us-east-1`, which CloudFront requires); the validation record and a CNAME to CloudFront are added by hand at the domain's existing DNS host, so no Route 53 hosted zone is needed.
-- **Region:** `us-east-2` (Ohio) if Neon offers it, else `us-east-1` (N. Virginia), matching the database ([0004](0004-postgres-pgvector-on-neon.md)).
+- **Region:** `us-east-2` (Ohio), matching the database ([0004](0004-postgres-pgvector-on-neon.md)).
 - **Database:** Neon ([0004](0004-postgres-pgvector-on-neon.md)).
 - An AWS Budgets alert at $5 a month.
 
@@ -32,5 +32,6 @@ The app should be publicly reachable at low traffic for about $5 a month in tota
 - Near-zero AWS cost at low traffic; costs scale with use, not time.
 - Cold starts add a few seconds to the first request after an idle period.
 - The Lambda image must stay small, which shapes the embedding choice ([0002](0002-embeddings-minilm-and-fastembed.md)).
+- The backend's routes carry the `/api` prefix and CloudFront forwards the path unchanged; the Lambda Web Adapter readiness path is `/api/health` and its base-path stripping (`AWS_LWA_REMOVE_BASE_PATH`) stays off.
 - Two DNS records are a manual step at deploy time, outside Terraform.
 - Prices and free-tier allowances are checked again before deploying.
