@@ -37,37 +37,7 @@ When asking questions, a broad question will get a few suggestions and an offer 
 
 ## Running it locally
 
-The backend so far is a FastAPI app with a health check. You need [uv](https://docs.astral.sh/uv/getting-started/installation/); it installs Python 3.12 for you. From `backend/`:
-
-```
-uv sync                                         # install Python and the packages
-uv run uvicorn travel_guide.main:app --reload   # run the API
-```
-
-Then open http://localhost:8000/api/health, which should show `{"status":"ok"}`, or http://localhost:8000/api/docs for the API docs.
-
-```
-uv run pytest           # tests
-uv run ruff check .     # lint
-uv run ruff format .    # format
-```
-
-No API keys are needed yet. Settings come from environment variables; `backend/.env.example` lists them, and you can copy it to `backend/.env` to change them.
-
-### The database
-
-The local database is PostgreSQL 18 with pgvector in Docker, the same versions as production on Neon. You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Windows, with the WSL 2 engine). From `backend/`:
-
-```
-docker compose up -d --wait                  # start Postgres + pgvector on 127.0.0.1:5432
-uv run python -m travel_guide.db.migrate     # create or update the tables
-uv run pytest -m db                          # database tests (plain `uv run pytest` runs them too)
-docker compose down                          # stop it; add -v to also delete its data
-```
-
-The local database has no password and only listens on your own machine. The app uses it by default, so `.env` doesn't need `DATABASE_URL`. To run migrations (or later, ingest) against Neon, put Neon's direct connection URL in `backend/.env`.
-
-The database tests never read `.env`. They use `TEST_DATABASE_URL` (default: the local Docker database), refuse any server but this machine, and work in a throwaway `travel_test` database that they create and drop. Without Docker running they're skipped, unless the `CI` environment variable is set (as GitHub Actions does), in which case they fail.
+It runs on your own machine with uv and Docker; the [developer guide](docs/development.md) has the setup and commands.
 
 ## How it's built
 

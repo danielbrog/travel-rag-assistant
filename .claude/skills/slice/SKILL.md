@@ -42,8 +42,8 @@ Each step waits for Daniel where it says so. Never skip ahead.
 - Keep to the plan. Add or update tests for any behaviour change.
 - Quick targeted runs are fine (`uv run --directory backend pytest tests/test_x.py`,
   `ruff check` on a file). Leave the full suites to release-checker.
-- Update `README.md`, `.env.example`, `infra/terraform.tfvars.example` and `CLAUDE.md` when what
-  they describe changes.
+- Update `README.md`, `docs/development.md`, `.env.example`, `infra/terraform.tfvars.example` and
+  `CLAUDE.md` when what they describe changes.
 - A new check or a new part of the project adds its job to `.github/workflows/pr-checks.yml`
   and its ecosystem to `.github/dependabot.yml` in the same slice.
 - A significant design choice gets a record in `docs/decisions/` (or supersedes one), with the

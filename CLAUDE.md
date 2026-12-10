@@ -74,6 +74,7 @@ Reasoning: ADR 0009.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
 - `.githooks/pre-commit`: runs the secret scan on every commit.
 - `.github/`: CI (`workflows/pr-checks.yml`), the PR template, Dependabot.
+- `docs/development.md`: the developer guide; all local setup and commands live here (the README only links to it).
 - `docs/decisions/`: decision records, one per significant design choice.
 - `.claude/`: the agents (planners, reviewers, release-checker), the `/slice` skill and permission settings.
 - `plans/` (untracked): one file per larger effort; `plans/mvp.md` is the roadmap from empty repo to deployed app. `BACKLOG.local.md` (untracked): smaller later work.
