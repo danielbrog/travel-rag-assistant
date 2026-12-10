@@ -20,5 +20,19 @@
       "Bash(git push --force:*)",
       "Bash(git commit --no-verify:*)"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR/scripts/ruff_format_hook.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }

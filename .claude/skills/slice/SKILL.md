@@ -37,7 +37,6 @@ Each step waits for Daniel where it says so. Never skip ahead.
 ## 2. Branch
 - From an up-to-date `main`: `git checkout main && git pull --prune`, then
   `git checkout -b <type>/<short-name>` (`feature/`, `fix/`, `docs/`, `chore/`).
-- Before the first push to GitHub, there is no remote yet: just branch from local `main`.
 
 ## 3. Implement
 - Keep to the plan. Add or update tests for any behaviour change.

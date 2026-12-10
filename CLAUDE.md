@@ -50,7 +50,7 @@ Reasoning: ADR 0005 (AWS), 0006 (Terraform), 0008 (guards).
 
 - Front end: S3 + CloudFront at `travel.danielbrog.ca` (ACM certificate in `us-east-1`; DNS records added by hand at the domain's DNS host). CloudFront also routes `/api/*` to the backend (one origin, no CORS). Backend: Lambda (container image with the MiniLM model built in) running FastAPI through AWS Lambda Web Adapter, behind an API Gateway HTTP API. DB: Neon free tier.
 - AWS account: a dedicated account for this project under AWS Organizations.
-- AWS region: `us-east-2` (Ohio), else `us-east-1` (N. Virginia). **Lambda must run in the same region as the Neon database**: confirm Neon's region list when creating the project.
+- AWS region: `us-east-2` (Ohio), where the Neon database was created (confirmed 2026-12-10). **Lambda must run in the same region as the Neon database.**
 - Secrets (Anthropic API key, database URL) live in SSM Parameter Store as SecureStrings, created by hand; Lambda reads them at startup. Terraform references their names only; values never reach Terraform state.
 - Infrastructure as code: **Terraform** in `infra/`. Manages S3 + CloudFront, ECR, Lambda, API Gateway (with throttling), IAM roles and the AWS Budgets alert. Docker image build/push happens outside Terraform: a script Daniel runs at first, GitHub Actions after launch. Neon is set up by hand. State lives in an S3 backend from the start (bucket created by hand once, versioning on, S3-native locking); never committed. Daniel runs `plan` and `apply` himself (see How to work here).
 - **Cost and abuse guards (all required):**
@@ -94,7 +94,7 @@ Reasoning: ADR 0009.
 
 ## Secrets and safety
 
-- **Never open, print or search `.env`, `*.tfvars` or `*.tfstate`.** Config comes from env vars, documented in `.env.example` and `infra/terraform.tfvars.example`. `py -3 -I scripts/scan_secrets.py` reads the real files for you and reports only `file:line  kind`.
+- **Never open, print or search `.env`, `*.tfvars` or `*.tfstate`.** Config comes from env vars, documented in `backend/.env.example` and `infra/terraform.tfvars.example`. `py -3 -I scripts/scan_secrets.py` reads the real files for you and reports only `file:line  kind`.
 - `.githooks/pre-commit` runs that scan on every commit (turn it on per clone with `git config core.hooksPath .githooks`). Never skip it with `--no-verify`.
 - **Never stage or commit** `plans/`, `*.local.md`, `.mcp.json` or `.claude/settings.local.json`. They are private and git-ignored. `CLAUDE.md` and the rest of `.claude/` are part of the repo.
 - Keep the AWS account id, API keys, database URLs and Daniel's email out of code, commits, PRs and screenshots.
@@ -102,4 +102,15 @@ Reasoning: ADR 0009.
 
 ## Commands
 
-To be filled in as the project takes shape (start DB, run ingest, run API, run front end, run tests).
+Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
+
+- `uv sync`: install Python and the packages
+- `uv run uvicorn travel_guide.main:app --reload`: run the API at `http://localhost:8000` (try `/api/health`)
+- `uv run pytest`: run the tests (`-m "not db"` skips the ones that need Postgres)
+- `uv run ruff check .` and `uv run ruff format .`: lint and format
+
+Backend deploy contract: every route carries the `/api` prefix; in Lambda, uvicorn listens on port 8080 with `AWS_LWA_READINESS_CHECK_PATH=/api/health`, and `AWS_LWA_REMOVE_BASE_PATH` stays unset. `/api/health` is liveness only (no database, no Claude).
+
+A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs `ruff format` on backend Python files after each edit. Lint stays with CI and release-checker.
+
+Still to come: start the database, run ingest, run the front end.

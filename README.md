@@ -35,6 +35,25 @@ When asking questions, a broad question will get a few suggestions and an offer 
 - **Infrastructure:** AWS (Lambda, API Gateway, S3, CloudFront) managed with Terraform
 - **CI:** GitHub Actions, Dependabot, and a secret scan on every commit and pull request
 
+## Running it locally
+
+The backend so far is a FastAPI app with a health check. You need [uv](https://docs.astral.sh/uv/getting-started/installation/); it installs Python 3.12 for you. From `backend/`:
+
+```
+uv sync                                         # install Python and the packages
+uv run uvicorn travel_guide.main:app --reload   # run the API
+```
+
+Then open http://localhost:8000/api/health, which should show `{"status":"ok"}`, or http://localhost:8000/api/docs for the API docs.
+
+```
+uv run pytest           # tests
+uv run ruff check .     # lint
+uv run ruff format .    # format
+```
+
+No API keys are needed yet. Settings come from environment variables; `backend/.env.example` lists them, and you can copy it to `backend/.env` to change them.
+
 ## How it's built
 
 I plan the larger picture and the architecture decisions myself, and build with Claude Code in small pull requests so I can scrutinize the code being built and make sure it's to the specifications I expect. Each design decision is written up in [`docs/decisions/`](docs/decisions/), and the planning and review agents are in [`.claude/`](.claude/).

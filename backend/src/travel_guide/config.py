@@ -1,0 +1,30 @@
+"""App settings, read once from environment variables (and backend/.env when run locally).
+
+This is the only module that reads the environment: every other module calls get_settings().
+Secrets kept in SSM Parameter Store (Anthropic API key, database URL) will be resolved here too.
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+
+
+class Settings(BaseSettings):
+    # extra="ignore": a .env holding keys for later features must not fail validation.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    log_level: LogLevel = "INFO"  # env: LOG_LEVEL
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_case(cls, value: object) -> object:
+        return value.upper() if isinstance(value, str) else value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

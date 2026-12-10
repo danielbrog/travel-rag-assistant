@@ -9,5 +9,14 @@ updates:
       github-actions:
         patterns: ["*"]
 
+  # Backend Python packages: monthly, one grouped PR.
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+
   # Added by the slices that create each part:
-  #   uv (backend/), npm (frontend/), terraform (infra/), docker (backend/ image)
+  #   npm (frontend/), terraform (infra/), docker (backend/ image)

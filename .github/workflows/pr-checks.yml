@@ -17,7 +17,7 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -28,4 +28,32 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: python3 -I scripts/scan_secrets.py "$BASE"
 
-  # Backend, front-end and Terraform jobs are added by the slices that create those folders.
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      # uv reads backend/.python-version and installs Python 3.12 itself.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # ../scripts: the repo's helper scripts (secret scan, format hook) use the backend's ruff.
+      - name: Lint
+        run: uv run --no-sync ruff check . ../scripts
+
+      - name: Check formatting
+        run: uv run --no-sync ruff format --check . ../scripts
+
+      - name: Tests
+        run: uv run --no-sync pytest -m "not db"
+
+  # Front-end and Terraform jobs are added by the slices that create those folders.

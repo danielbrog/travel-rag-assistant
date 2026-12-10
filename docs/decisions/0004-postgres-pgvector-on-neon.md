@@ -12,7 +12,7 @@ Chunks, embeddings and metadata need a store that supports vector similarity sea
 - **PostgreSQL with the pgvector extension** for chunks, embeddings and metadata, plus the daily question counter.
 - **Locally:** Postgres + pgvector in Docker.
 - **In production:** Neon's free tier, which runs Postgres with pgvector and scales to zero when idle.
-- The Lambda function runs in the same region as the Neon database to keep query latency low: `us-east-2` (Ohio) if Neon offers it, else `us-east-1`. There is no Canadian Neon region; the data is public travel content, so hosting it in the US raises no residency concern.
+- The Lambda function runs in the same region as the Neon database to keep query latency low: `us-east-2` (Ohio). There is no Canadian Neon region; the data is public travel content, so hosting it in the US raises no residency concern.
 
 ## Alternatives considered
 
@@ -24,5 +24,5 @@ Chunks, embeddings and metadata need a store that supports vector similarity sea
 
 - One database covers vectors, metadata filters and counters, with plain SQL.
 - After idle periods the first query waits a few seconds for the database to wake, which is acceptable for this app.
-- Free-tier limits and the region are confirmed when the Neon project is created.
+- The Neon project was created in AWS `us-east-2` (confirmed 2026-12-10); free-tier limits are checked again before launch.
 - The database URL is stored in SSM Parameter Store, not in Terraform ([0006](0006-terraform.md)).
