@@ -85,11 +85,8 @@ def parse_sums(text: str) -> DumpRef:
 def _open(url: str):
     if not url.startswith("https://"):
         raise DownloadError(f"refusing a non-HTTPS URL: {url}")
-    response = urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=TIMEOUT_SECONDS)
-    if not response.geturl().startswith("https://"):
-        response.close()
-        raise DownloadError(f"redirected to a non-HTTPS URL: {response.geturl()}")
-    return response
+    # Redirects to plain HTTP are refused by _HttpsOnlyRedirects before they are followed.
+    return urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=TIMEOUT_SECONDS)
 
 
 def fetch_ref(date: str | None = None) -> DumpRef:

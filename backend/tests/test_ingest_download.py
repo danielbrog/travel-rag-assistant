@@ -25,15 +25,6 @@ SUMS = (
 )
 
 
-class FakeResponse(io.BytesIO):
-    def __init__(self, body: bytes, final_url: str):
-        super().__init__(body)
-        self.final_url = final_url
-
-    def geturl(self) -> str:
-        return self.final_url
-
-
 @pytest.fixture
 def served(monkeypatch):
     """Serve fake bodies by URL; records every requested URL and User-Agent."""
@@ -45,7 +36,7 @@ def served(monkeypatch):
 
     def fake_urlopen(request, timeout):
         requests.append((request.full_url, request.get_header("User-agent")))
-        return FakeResponse(bodies[request.full_url], request.full_url)
+        return io.BytesIO(bodies[request.full_url])
 
     monkeypatch.setattr(download, "urlopen", fake_urlopen)
     return bodies, requests
@@ -125,16 +116,6 @@ def test_checksum_mismatch_saves_nothing(tmp_path, served):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_non_https_redirect_is_refused(tmp_path, monkeypatch):
-    def fake_urlopen(request, timeout):
-        return FakeResponse(DUMP_BYTES, "http://mirror.example/dump.xml.bz2")
-
-    monkeypatch.setattr(download, "urlopen", fake_urlopen)
-    with pytest.raises(DownloadError, match="non-HTTPS"):
-        ensure_dump(tmp_path, REF)
-    assert list(tmp_path.iterdir()) == []
-
-
 def test_main_downloads_into_data_dir(data_dir, served, capsys):
     assert download.main([]) == 0
     assert (data_dir / "raw" / REF.filename).read_bytes() == DUMP_BYTES
@@ -162,7 +143,7 @@ def test_corrupt_existing_file_is_replaced(tmp_path, served):
     assert path.read_bytes() == DUMP_BYTES
 
 
-class BrokenResponse(FakeResponse):
+class BrokenResponse(io.BytesIO):
     def read(self, size=-1):
         if self.tell() > 0:
             raise ConnectionResetError("connection dropped")
@@ -171,7 +152,7 @@ class BrokenResponse(FakeResponse):
 
 def test_failure_mid_download_leaves_no_part_file(tmp_path, monkeypatch):
     def fake_urlopen(request, timeout):
-        return BrokenResponse(DUMP_BYTES * 100, request.full_url)
+        return BrokenResponse(DUMP_BYTES * 100)
 
     monkeypatch.setattr(download, "urlopen", fake_urlopen)
     with pytest.raises(ConnectionResetError):
