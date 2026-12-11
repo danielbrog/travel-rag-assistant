@@ -174,4 +174,74 @@
       <text bytes="30" xml:space="preserve">{{IsPartOf|Loop One}}</text>
     </revision>
   </page>
+  <page>
+    <title>Winter Driving Tips</title>
+    <ns>0</ns>
+    <id>18</id>
+    <revision>
+      <id>118</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="81" xml:space="preserve">An invented guide to winter roads. {{usabletopic}} {{PartOfTopic|Driving|Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Craft Beer in Quebec</title>
+    <ns>0</ns>
+    <id>19</id>
+    <revision>
+      <id>119</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="80" xml:space="preserve">An invented guide to small breweries. {{guidetopic}} {{PartOfTopic|Beer|Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Pizza in Fernland and Canada</title>
+    <ns>0</ns>
+    <id>20</id>
+    <revision>
+      <id>120</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="79" xml:space="preserve">An invented guide to pizza. {{usabletopic}} {{PartOfTopic|Pizza|North America}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Hidden Canada Topic</title>
+    <ns>0</ns>
+    <id>21</id>
+    <revision>
+      <id>121</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="94" xml:space="preserve">An invented page. &lt;!-- {{PartOfTopic|Hiking|Canada}} --&gt; {{PartOfTopic|Hiking|Fernland}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Tidewater Cycling</title>
+    <ns>0</ns>
+    <id>22</id>
+    <revision>
+      <id>122</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="98" xml:space="preserve">An invented cycling guide. {{usabletopic}} {{IsPartOf|Nova Scotia}} {{PartOfTopic|Cycling|Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Coast Road Drive</title>
+    <ns>0</ns>
+    <id>23</id>
+    <revision>
+      <id>123</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="100" xml:space="preserve">An invented drive along the coast. {{usableitinerary}} {{PartOfItinerary|North America itineraries}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Coast to Coast Trail</title>
+    <ns>0</ns>
+    <id>24</id>
+    <revision>
+      <id>124</id>
+      <timestamp>2026-11-14T10:00:00Z</timestamp>
+      <text bytes="102" xml:space="preserve">An invented trail across the country. {{guideitinerary}} {{PartOfItinerary|North America itineraries}}</text>
+    </revision>
+  </page>
 </mediawiki>

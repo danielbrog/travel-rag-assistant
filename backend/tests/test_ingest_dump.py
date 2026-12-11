@@ -17,13 +17,13 @@ def test_plain_and_bz2_give_the_same_pages(tmp_path):
 
 def test_main_namespace_only_by_default():
     titles = [p.title for p in iter_pages(FIXTURE)]
-    assert len(titles) == 16
+    assert len(titles) == 23
     assert "Wikivoyage:Canada notes" not in titles
 
 
 def test_all_namespaces_on_request():
     pages = list(iter_pages(FIXTURE, namespaces=None))
-    assert len(pages) == 17
+    assert len(pages) == 24
     assert {p.ns for p in pages} == {0, 4}
 
 

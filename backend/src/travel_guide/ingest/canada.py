@@ -3,7 +3,9 @@
 python -m travel_guide.ingest.canada [--dump PATH]
 
 One pass over the dump builds the IsPartOf index; every article whose chain reaches Canada is
-selected, with its region path and province. Writes nothing; the summary is for a person to read.
+selected, with its region path and province. Pages with no such chain are also selected when they
+are Canada-wide topics ({{PartOfTopic|topic|Canada}}) or listed in LISTED_PAGES (ADR 0011).
+Writes nothing; the summary is for a person to read.
 """
 
 import argparse
@@ -17,12 +19,31 @@ from pathlib import Path
 
 from travel_guide.config import get_settings
 from travel_guide.ingest.dump import MAIN_NAMESPACE, Page, iter_pages, newest_dump
-from travel_guide.ingest.regions import CANADA, PROVINCES, RegionIndex, fold, province_of
+from travel_guide.ingest.regions import (
+    CANADA,
+    PROVINCES,
+    RegionIndex,
+    canada_wide_path,
+    fold,
+    normalize_title,
+    province_in_title,
+    province_of,
+)
 
 # Counts from the last dump checked by hand, shown next to new counts for comparison: articles
 # here, articles and listings in parse.py. Update all three together after checking a new dump.
-REFERENCE_DUMP, REFERENCE_ARTICLES, REFERENCE_LISTINGS = "2026-12-01", 1245, 26047
+REFERENCE_DUMP, REFERENCE_ARTICLES, REFERENCE_LISTINGS = "2026-12-01", 1263, 26164
 PROGRESS_EVERY = 20_000
+# Canadian pages that no template ties to Canada (itineraries link only to "North America
+# itineraries"), with their province, or None when national or spanning several provinces.
+LISTED_PAGES: dict[str, str | None] = {
+    "Across Canada by train": None,
+    "Palaeontology in Canada": None,
+    "Quebec Route 389": "Quebec",
+    "Trans Canada Trail": None,
+    "Trans-Canada Highway": None,
+    "Windsor-Quebec corridor": None,  # Ontario and Quebec
+}
 _CANADIAN_WORDS = tuple(fold(w) for w in (CANADA, *PROVINCES))
 
 
@@ -41,6 +62,8 @@ class Selection:
     main_articles: int = 0
     missing_parents: Counter[str] = field(default_factory=Counter)  # Canadian-looking only
     dropped_canadian_looking: list[str] = field(default_factory=list)
+    canada_wide: list[str] = field(default_factory=list)  # selected without an IsPartOf chain
+    listed_missing: list[str] = field(default_factory=list)  # LISTED_PAGES not in the dump
 
 
 def _looks_canadian(title: str) -> bool:
@@ -48,8 +71,11 @@ def _looks_canadian(title: str) -> bool:
     return any(word in key for word in _CANADIAN_WORDS)
 
 
-def select_canadian(pages: Iterable[Page]) -> Selection:
+def select_canadian(
+    pages: Iterable[Page], listed: dict[str, str | None] = LISTED_PAGES
+) -> Selection:
     """pages: every namespace (to count the others); only main-namespace pages are indexed."""
+    listed = {normalize_title(title): province for title, province in listed.items()}
     selection = Selection()
     index = RegionIndex()
     for page in pages:
@@ -63,6 +89,13 @@ def select_canadian(pages: Iterable[Page]) -> Selection:
 
     for title in sorted(index.articles):
         path = index.region_path(title)
+        if path is None:  # no chain to Canada: a Canada-wide topic or a listed page?
+            if CANADA in index.topic_places.get(title, []):
+                path = canada_wide_path(title, province_in_title(title))
+            elif title in listed:
+                path = canada_wide_path(title, listed[title])
+            if path is not None:
+                selection.canada_wide.append(title)
         if path is not None:
             selection.articles[title] = Selected(path, province_of(path))
             continue
@@ -71,7 +104,13 @@ def select_canadian(pages: Iterable[Page]) -> Selection:
             if _looks_canadian(title) or _looks_canadian(parent):
                 selection.missing_parents[parent] += 1
         if _looks_canadian(title) or (parent is not None and _looks_canadian(parent)):
-            selection.dropped_canadian_looking.append(f"{title} (IsPartOf: {parent or 'none'})")
+            places = index.topic_places.get(title)
+            if parent is None and places:
+                why = f"PartOfTopic: {', '.join(places)}"
+            else:
+                why = f"IsPartOf: {parent or 'none'}"
+            selection.dropped_canadian_looking.append(f"{title} ({why})")
+    selection.listed_missing = [t for t in listed if t not in index.articles]
     return selection
 
 
@@ -95,12 +134,20 @@ def format_summary(selection: Selection, dump_name: str | None = None) -> str:
 
     lines += ["", "no province (Canada, super-regions, national pages expected):"]
     lines += [f"  {' > '.join(selected[t].region_path)}" for t in no_province[:40]]
+    if selection.canada_wide:
+        lines += ["", "Canada-wide pages (no IsPartOf chain; topics and LISTED_PAGES):"]
+        lines += [f"  {' > '.join(selected[t].region_path)}" for t in selection.canada_wide]
     if selection.missing_parents:
         lines += ["", "missing IsPartOf targets (Canadian-looking):"]
         lines += [f"  {n:>4}  {t}" for t, n in selection.missing_parents.most_common(15)]
     if selection.dropped_canadian_looking:
         lines += ["", "dropped Canadian-looking pages (sample):"]
         lines += [f"  {t}" for t in selection.dropped_canadian_looking[:20]]
+    if selection.listed_missing:
+        lines += [
+            "",
+            f"WARNING: LISTED_PAGES not in the dump: {', '.join(selection.listed_missing)}",
+        ]
     # A province or territory with no articles means the selection broke.
     if empty := [name for name in PROVINCES if by_province[name] == 0]:
         lines += ["", f"WARNING: no articles for: {', '.join(empty)}"]

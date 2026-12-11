@@ -69,6 +69,8 @@ def test_article_coordinates(text, expected):
         ("{{outlineruralarea}}", ("outline", "ruralarea")),
         ("{{Guideregion}}", ("guide", "region")),
         ("{{starairship}}", ("star", "airship")),  # an unknown type is kept as written
+        ("{{informativetopic}}", ("usable", "topic")),  # redirects to {{usabletopic}}
+        ("{{Useablecity}}", ("usable", "city")),
         ("{{usablecity|reason}}", (None, None)),  # status templates take no parameters
         ("{{stub}}", (None, None)),
     ],

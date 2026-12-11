@@ -17,7 +17,7 @@ Open-ended questions get broad suggestions plus an offer to narrow down (by prov
 ## Data
 
 - **Source:** English Wikivoyage monthly dump (`dumps.wikimedia.org/enwikivoyage/latest/enwikivoyage-latest-pages-articles.xml.bz2`). Use the dump, never scrape the live site.
-- **Scope:** Canada only: provinces, territories, regions, cities, parks. Text only, no images.
+- **Scope:** Canada only: provinces, territories, regions, cities, parks, plus Canada-wide travel topics and itineraries. Text only, no images.
 - **Licence:** CC BY-SA 4.0. Every citation links to the source Wikivoyage article; the README and app footer credit Wikivoyage. The project's own code is under the MIT licence (see `LICENSE`).
 - **Two kinds of chunks**, both embedded and searched the same way:
   - **Text chunks:** article prose, split by section, then ~200 tokens with ~30 overlap (ADR 0003).
@@ -25,7 +25,7 @@ Open-ended questions get broad suggestions plus an offer to narrow down (by prov
 - **Chunk metadata**, pulled from the wikitext (reliable):
   - `chunk_kind`: `text` or `listing`; `listing_type` for listings (see, do, eat, sleep…)
   - `article_title`, `source_url`, `section` plus subsection path (e.g. `Do › Winter sports`)
-  - `region_path` from `{{IsPartOf}}`, e.g. `Canada › Ontario › Eastern Ontario › Ottawa`; `province` derived from it
+  - `region_path` from `{{IsPartOf}}`, e.g. `Canada › Ontario › Eastern Ontario › Ottawa` (Canada-wide topics and itineraries: Canada, then the province if known); `province` derived from it
   - `article_type` from status templates (city, region, park, itinerary, topic)
   - `article_quality` (outline / usable / guide / star), used to rank fuller pages higher
   - `lat`, `lon` from `{{geo}}` (article) or the listing's own coordinates; also used to find the nearest climate station

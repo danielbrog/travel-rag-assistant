@@ -117,4 +117,16 @@ Winters reach {{c|-20}}, and the [https://ski.example town hill] opens in Decemb
 * {{see | name=Fern Tower | content=Not in Canada.}}</text>
     </revision>
   </page>
+  <page>
+    <title>Winter Roads</title>
+    <ns>0</ns>
+    <id>6</id>
+    <revision>
+      <id>106</id>
+      <timestamp>2026-11-15T10:00:00Z</timestamp>
+      <text bytes="140" xml:space="preserve">Winter roads in the invented north need care. {{informativetopic}} {{PartOfTopic|Driving|Canada}}
+==Tires==
+Carry chains on mountain passes.</text>
+    </revision>
+  </page>
 </mediawiki>

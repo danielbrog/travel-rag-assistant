@@ -64,7 +64,9 @@ INLINE_TEMPLATES = {
 # Map data, footnotes and image lists: not prose. Other tags keep their contents.
 DROPPED_TAGS = {"mapframe", "maplink", "ref", "gallery", "imagemap"}
 DROPPED_LINKS = ("file:", "image:", "category:")
-_STATUS = re.compile(r"(outline|usable|guide|star)(\w+)")
+_STATUS = re.compile(r"(outline|usable|useable|informative|guide|star)(\w+)")
+# Status template redirects in the dump: {{Informativecity}} and {{Useablecity}} -> {{Usablecity}}.
+QUALITY_ALIASES = {"informative": "usable", "useable": "usable"}
 _REGION_NAME = re.compile(r"region(\d+)name")
 
 
@@ -236,6 +238,7 @@ def parse_article(page: Page, title: str, selected: Selected) -> Article:
             lat, lon = _coords(template, ("lat", "1"), ("long", "2"))
         elif quality is None and not template.params and (match := _STATUS.fullmatch(name)):
             quality, article_type = match.groups()
+            quality = QUALITY_ALIASES.get(quality, quality)
 
     sections: list[Section] = []
     stack: list[tuple[int, str]] = []
