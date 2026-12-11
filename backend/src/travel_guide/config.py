@@ -5,12 +5,18 @@ Secrets kept in SSM Parameter Store (Anthropic API key, database URL) will be re
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+
+# backend/src/travel_guide/config.py -> the repository root. An install with fewer folders above
+# it (such as the Lambda image, where ingest never runs) falls back to the current folder.
+_HERE = Path(__file__).resolve()
+_REPO_ROOT = _HERE.parents[3] if len(_HERE.parents) > 3 else Path.cwd()
 
 
 class Settings(BaseSettings):
@@ -24,10 +30,20 @@ class Settings(BaseSettings):
     # pooled URL from SSM (ADR 0010). Never log it.
     database_url: str = "postgresql://travel@127.0.0.1:5432/travel"
 
+    # env: DATA_DIR. Where ingest keeps the dump (raw/) and its outputs (processed/).
+    # Default: the repo's data/ folder; only meaningful in a source checkout (ingest is local).
+    data_dir: Path = _REPO_ROOT / "data"
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _upper_case(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("data_dir")
+    @classmethod
+    def _absolute(cls, value: Path) -> Path:
+        # A relative DATA_DIR is resolved against the current directory, once, here.
+        return value.expanduser().resolve()
 
 
 @lru_cache

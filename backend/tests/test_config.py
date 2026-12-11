@@ -8,6 +8,7 @@ from travel_guide.config import Settings, get_settings
 def _clean_env(monkeypatch):
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATA_DIR", raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -40,3 +41,16 @@ def test_invalid_log_level_raises(monkeypatch):
 
 def test_get_settings_is_read_once():
     assert get_settings() is get_settings()
+
+
+def test_data_dir_defaults_to_repo_data_folder():
+    data_dir = Settings(_env_file=None).data_dir
+    assert data_dir.is_absolute()
+    assert data_dir.name == "data"
+    assert (data_dir.parent / "backend" / "pyproject.toml").is_file()
+
+
+def test_relative_data_dir_is_resolved_against_cwd(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DATA_DIR", "somewhere")
+    assert Settings(_env_file=None).data_dir == tmp_path.resolve() / "somewhere"
