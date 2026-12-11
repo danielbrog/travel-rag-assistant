@@ -56,6 +56,9 @@ Each step waits for Daniel where it says so. Never skip ahead.
   one-line reason.
 - Daniel triages them (for example "Fix 1 to 5, 6 goes to the backlog"); apply exactly what he
   chose, and add any "later" items to the `plans/` file or `BACKLOG.local.md`.
+- After each fix, look for code it makes redundant (an older check, a helper or import nothing
+  uses now, a test or test helper that only covered removed code) and remove it in the same
+  change. Say what was removed when reporting the fixes.
 
 ## 5. Check with release-checker
 - Skip this when every changed file is docs or config (`*.md`, `docs/`, `.gitignore`,
