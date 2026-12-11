@@ -56,23 +56,17 @@ def test_canadian_looking_misses_are_reported(selection):
 
 def test_summary(selection):
     summary = format_summary(selection)
-    assert "Canadian articles:       8" in summary
+    assert "Canadian articles:       8  (2026-12-01 dump: 1245)" in summary
     assert "Nova Scotia                     4" in summary
     assert "(no province)                   2" in summary
     assert "Canada > Atlantic Canada" in summary
     assert "Northern Ontario Wilds" in summary
-    assert "WARNING: Canadian article count 8 is outside" in summary
     assert "WARNING: no articles for: Alberta" in summary
-    assert "WARNING: 2 articles have no province" in summary
 
 
-def test_summary_without_warnings():
-    articles = {
-        f"Town {n}": Selected(["Canada", p, f"Town {n}"], p)
-        for n, p in enumerate(canada.PROVINCES * 96)
-    }
-    summary = format_summary(Selection(articles=articles))
-    assert summary.endswith("no warnings")
+def test_no_warning_when_every_province_has_articles():
+    articles = {name: Selected(["Canada", name], name) for name in canada.PROVINCES}
+    assert "WARNING" not in format_summary(Selection(articles=articles))
 
 
 def test_main_prints_the_summary(capsys):

@@ -19,7 +19,7 @@ Ingestion starts from the English Wikivoyage dump ([0001](0001-wikivoyage-as-dat
   - One pass is enough to select: a cheap regex finds the parent, so the full wikitext parser (next slice) only runs on Canadian pages.
 - **Province:** the first element of the region path after `Canada` that is one of the 13 provinces and territories, ignoring case and accents. `Canada`, the super-regions and national pages (for example a park that crosses a provincial border) get no province on purpose.
 - **Article type vocabulary:** the status template's suffix as Wikivoyage writes it (`city`, `region`, `park`, `itinerary`, `topic`, …), so travel topics are `topic`.
-- **Checking:** `python -m travel_guide.ingest.canada` prints counts per province, the articles with no province, Canadian-looking pages that were dropped and missing parents. The 2026-12-01 dump gave 1,245 Canadian articles; a count outside ±5% of the earlier measurement (1,246) or a province with no articles prints a warning. These figures are for a person to read, never test assertions: tests use a small synthetic fixture.
+- **Checking:** `python -m travel_guide.ingest.canada` prints counts per province, the articles with no province, Canadian-looking pages that were dropped and missing parents. The count is printed next to the count from the last dump checked by hand (2026-12-01: 1,245 Canadian articles) for a person to compare; there is no tolerance threshold. The only warning is a province or territory with no articles, which means the selection broke. Tests never check real-dump figures: they use a small synthetic fixture.
 
 ## Alternatives considered
 

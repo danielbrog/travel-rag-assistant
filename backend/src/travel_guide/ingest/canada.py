@@ -19,10 +19,8 @@ from travel_guide.config import get_settings
 from travel_guide.ingest.dump import MAIN_NAMESPACE, Page, iter_pages, newest_dump
 from travel_guide.ingest.regions import CANADA, PROVINCES, RegionIndex, fold, province_of
 
-# Measured from the 2026-12-01 dump. A sanity range for a person, never a test assertion.
-EXPECTED_ARTICLES = 1246
-EXPECTED_TOLERANCE = 0.05
-NO_PROVINCE_WARN_SHARE = 0.02
+# The count from the last dump checked by hand, printed next to the new count for comparison.
+REFERENCE_DUMP, REFERENCE_ARTICLES = "2026-12-01", 1245
 PROGRESS_EVERY = 20_000
 _CANADIAN_WORDS = tuple(fold(w) for w in (CANADA, *PROVINCES))
 
@@ -80,8 +78,6 @@ def format_summary(selection: Selection, dump_name: str | None = None) -> str:
     selected = selection.articles
     by_province = Counter(s.province for s in selected.values() if s.province)
     no_province = sorted(t for t, s in selected.items() if s.province is None)
-    low = round(EXPECTED_ARTICLES * (1 - EXPECTED_TOLERANCE))
-    high = round(EXPECTED_ARTICLES * (1 + EXPECTED_TOLERANCE))
 
     lines = [f"dump:                    {dump_name}"] if dump_name else []
     lines += [
@@ -89,19 +85,12 @@ def format_summary(selection: Selection, dump_name: str | None = None) -> str:
         f"  other namespaces:      {selection.other_namespaces}",
         f"  redirects:             {selection.redirects}",
         f"  articles:              {selection.main_articles}",
-        f"Canadian articles:       {len(selected)}  (expected {low}-{high})",
+        f"Canadian articles:       {len(selected)}  ({REFERENCE_DUMP} dump: {REFERENCE_ARTICLES})",
         "",
         "articles by province:",
         *(f"  {name:<27}{by_province[name]:>6}" for name in PROVINCES),
         f"  {'(no province)':<27}{len(no_province):>6}",
     ]
-    warnings = []
-    if not low <= len(selected) <= high:
-        warnings.append(f"Canadian article count {len(selected)} is outside {low}-{high}")
-    if empty := [name for name in PROVINCES if by_province[name] == 0]:
-        warnings.append(f"no articles for: {', '.join(empty)}")
-    if selected and len(no_province) > NO_PROVINCE_WARN_SHARE * len(selected):
-        warnings.append(f"{len(no_province)} articles have no province (over 2%)")
 
     lines += ["", "no province (Canada, super-regions, national pages expected):"]
     lines += [f"  {' > '.join(selected[t].region_path)}" for t in no_province[:40]]
@@ -111,7 +100,9 @@ def format_summary(selection: Selection, dump_name: str | None = None) -> str:
     if selection.dropped_canadian_looking:
         lines += ["", "dropped Canadian-looking pages (sample):"]
         lines += [f"  {t}" for t in selection.dropped_canadian_looking[:20]]
-    lines += ["", *(f"WARNING: {w}" for w in warnings)] if warnings else ["", "no warnings"]
+    # A province or territory with no articles means the selection broke.
+    if empty := [name for name in PROVINCES if by_province[name] == 0]:
+        lines += ["", f"WARNING: no articles for: {', '.join(empty)}"]
     return "\n".join(lines)
 
 

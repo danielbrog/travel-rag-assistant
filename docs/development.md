@@ -94,8 +94,8 @@ uv run python -m travel_guide.ingest.canada      # select the Canadian articles,
 
 - **Download:** about 130 MB from dumps.wikimedia.org, saved as `data/raw/enwikivoyage-<date>-pages-articles.xml.bz2` and checked against the published sha1. If a file with the right sha1 is already there (including one saved under the old `latest` name), nothing is downloaded. `--date YYYYMMDD` picks an older dump; `--force` downloads again.
 - **Select:** reads the newest dated dump in `data/raw/` (or `--dump PATH`) in about half a minute and writes nothing. Check the summary:
-  - the Canadian article count should be within about 5% of 1,246 (the 2026-12-01 dump gave 1,245); a warning is printed if it isn't.
-  - every province and territory should have articles. Only `Canada`, the super-regions (Atlantic Canada, Prairies, Northern Canada) and national pages should have no province.
+  - the Canadian article count is printed next to the count from the 2026-12-01 dump (1,245). A small change is normal as Wikivoyage is edited; a large one needs a look. After checking a new dump, update `REFERENCE_DUMP` and `REFERENCE_ARTICLES` in `canada.py`.
+  - every province and territory should have articles; a warning names any that has none. Only `Canada`, the super-regions (Atlantic Canada, Prairies, Northern Canada) and national pages should have no province.
   - "dropped Canadian-looking pages" lists pages that mention Canada or a province but aren't selected. Canada-wide travel topics without `{{IsPartOf}}` are expected there for now.
 - **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
 - **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump.
