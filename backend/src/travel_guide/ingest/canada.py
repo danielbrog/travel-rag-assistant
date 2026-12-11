@@ -19,8 +19,9 @@ from travel_guide.config import get_settings
 from travel_guide.ingest.dump import MAIN_NAMESPACE, Page, iter_pages, newest_dump
 from travel_guide.ingest.regions import CANADA, PROVINCES, RegionIndex, fold, province_of
 
-# The count from the last dump checked by hand, printed next to the new count for comparison.
-REFERENCE_DUMP, REFERENCE_ARTICLES = "2026-12-01", 1245
+# Counts from the last dump checked by hand, shown next to new counts for comparison: articles
+# here, articles and listings in parse.py. Update all three together after checking a new dump.
+REFERENCE_DUMP, REFERENCE_ARTICLES, REFERENCE_LISTINGS = "2026-12-01", 1245, 26047
 PROGRESS_EVERY = 20_000
 _CANADIAN_WORDS = tuple(fold(w) for w in (CANADA, *PROVINCES))
 

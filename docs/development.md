@@ -85,18 +85,24 @@ Migrations are numbered SQL files in `backend/src/travel_guide/db/migrations/`, 
 
 ## Ingest
 
-Ingest turns the Wikivoyage dump into rows in the database. It runs on your machine, never in AWS. It's being built in steps: so far it downloads the dump and selects the Canadian articles ([ADR 0011](decisions/0011-ingest-dump-and-canada-selection.md)). From `backend/`:
+Ingest turns the Wikivoyage dump into rows in the database. It runs on your machine, never in AWS. It's being built in steps: so far it downloads the dump, selects the Canadian articles ([ADR 0011](decisions/0011-ingest-dump-and-canada-selection.md)) and parses them into a file ([ADR 0012](decisions/0012-parse-articles-to-jsonl.md)). From `backend/`:
 
 ```
 uv run python -m travel_guide.ingest.download    # fetch the latest dump into data/raw/
 uv run python -m travel_guide.ingest.canada      # select the Canadian articles, print a summary
+uv run python -m travel_guide.ingest.parse       # parse them into data/processed/articles.jsonl
 ```
 
 - **Download:** about 130 MB from dumps.wikimedia.org, saved as `data/raw/enwikivoyage-<date>-pages-articles.xml.bz2` and checked against the published sha1. If a file with the right sha1 is already there (including one saved under the old `latest` name), nothing is downloaded. `--date YYYYMMDD` picks an older dump; `--force` downloads again.
 - **Select:** reads the newest dated dump in `data/raw/` (or `--dump PATH`) in about half a minute and writes nothing. Check the summary:
-  - the Canadian article count is printed next to the count from the 2026-12-01 dump (1,245). A small change is normal as Wikivoyage is edited; a large one needs a look. After checking a new dump, update `REFERENCE_DUMP` and `REFERENCE_ARTICLES` in `canada.py`.
+  - the Canadian article count is printed next to the count from the 2026-12-01 dump (1,245). A small change is normal as Wikivoyage is edited; a large one needs a look. After checking a new dump with `parse` too, update all three `REFERENCE_*` constants in `canada.py` (dump date, articles, listings).
   - every province and territory should have articles; a warning names any that has none. Only `Canada`, the super-regions (Atlantic Canada, Prairies, Northern Canada) and national pages should have no province.
   - "dropped Canadian-looking pages" lists pages that mention Canada or a province but aren't selected. Canada-wide travel topics without `{{IsPartOf}}` are expected there for now.
+- **Parse:** selects the Canadian articles again, then parses them into `data/processed/articles.jsonl` (one article per line, about 20 MB) in a little over a minute. `--dump PATH` and `--out PATH` override the defaults. Any error stops the run and names the article: fix the parser rather than skipping it. Check the summary:
+  - articles and listings are printed next to the 2026-12-01 counts (1,245 and 26,047). These are the same `REFERENCE_*` constants as above.
+  - every listing type should have entries; a warning names any that has none.
+  - "article types" and "article quality" should only show Wikivoyage's usual values (city, region, park…; outline, usable, guide, star), plus a few articles with no status template.
+- **What parsing keeps:** rules in `ingest/wikitext.py` decide which templates become text (for example `{{km|5}}` → "5 km", region lists, place markers); every other template is dropped. To keep a new one, add a line to `INLINE_TEMPLATES` or `_template_text` with a test.
 - **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
 - **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump.
 
