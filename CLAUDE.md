@@ -21,7 +21,7 @@ Open-ended questions get broad suggestions plus an offer to narrow down (by prov
 - **Licence:** CC BY-SA 4.0. Every citation links to the source Wikivoyage article; the README and app footer credit Wikivoyage. The project's own code is under the MIT licence (see `LICENSE`).
 - **Two kinds of chunks**, both embedded and searched the same way:
   - **Text chunks:** article prose, split by section, then ~200 tokens with ~30 overlap (ADR 0003).
-  - **Listing chunks:** one small chunk per Wikivoyage listing (`{{see}}`, `{{do}}`, `{{buy}}`, `{{eat}}`, `{{drink}}`, `{{sleep}}`, `{{listing}}`), parsed with `mwparserfromhell` and rendered as a readable paragraph, e.g. *"Bluenose II Restaurant (Eat, Halifax, Nova Scotia). 1824 Hollis St. Price: $12–25. Hours: 7AM–9PM daily. Classic diner known for seafood chowder."* Price and hours stay as text for Claude to read; do **not** normalize them (stretch goal).
+  - **Listing chunks:** one small chunk per Wikivoyage listing (`{{see}}`, `{{do}}`, `{{buy}}`, `{{eat}}`, `{{drink}}`, `{{sleep}}`, `{{go}}`, `{{listing}}`), parsed with `mwparserfromhell` and rendered as a readable paragraph, e.g. *"Bluenose II Restaurant (Eat, Halifax, Nova Scotia). 1824 Hollis St. Price: $12–25. Hours: 7AM–9PM daily. Classic diner known for seafood chowder."* Price and hours stay as text for Claude to read; do **not** normalize them (stretch goal).
 - **Chunk metadata**, pulled from the wikitext (reliable):
   - `chunk_kind`: `text` or `listing`; `listing_type` for listings (see, do, eat, sleep…)
   - `article_title`, `source_url`, `section` plus subsection path (e.g. `Do › Winter sports`)
@@ -112,6 +112,7 @@ Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
 - `uv run python -m travel_guide.db.migrate`: apply the SQL migrations in `src/travel_guide/db/migrations/` (forward only; ADR 0010)
 - `uv run python -m travel_guide.ingest.download`: download the latest Wikivoyage dump into `data/raw/` (checked by sha1; keeps a matching file)
 - `uv run python -m travel_guide.ingest.canada`: select the Canadian articles from the dump and print counts per province (writes nothing)
+- `uv run python -m travel_guide.ingest.parse`: parse the Canadian articles into `data/processed/articles.jsonl` (ADR 0012)
 - `uv run pytest -m db`: the database tests; they use `TEST_DATABASE_URL` (default local), never `.env`, and only a throwaway `travel_test` database on this machine
 - `uv run ruff check .` and `uv run ruff format .`: lint and format
 

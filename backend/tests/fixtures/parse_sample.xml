@@ -1,0 +1,120 @@
+<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.11/" version="0.11" xml:lang="en">
+  <siteinfo>
+    <sitename>Wikivoyage</sitename>
+  </siteinfo>
+  <page>
+    <title>Canada</title>
+    <ns>0</ns>
+    <id>1</id>
+    <revision>
+      <timestamp>2026-11-01T08:00:00Z</timestamp>
+      <text xml:space="preserve">A large invented country for tests. {{IsPartOf|North America}} {{guidecountry}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Nova Scotia</title>
+    <ns>0</ns>
+    <id>2</id>
+    <revision>
+      <timestamp>2026-11-02T08:00:00Z</timestamp>
+      <text xml:space="preserve">{{pagebanner|Banner.jpg}}
+'''Nova Scotia''' is an invented seaside province.
+
+==Regions==
+{{Regionlist
+| regionmap=Map.svg
+| region1name=[[Tidewater Coast]]
+| region1color=#aaa
+| region1description=Fishing villages and long beaches.
+| region1items=[[Marlowe Harbour]], [[Fernby]]
+| region2name=Greyhills
+| region2description=Rolling farmland.
+}}
+
+==Cities==
+{{mapgroup-item
+| name=[[Marlowe Harbour]] | lat=44.5 | long=-63.5
+| content=The invented capital, with a busy port.
+}}
+
+{{IsPartOf|Canada}}
+{{usableregion}}
+{{geo|45.0|-63.0|zoom=7}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Marlowe Harbour</title>
+    <ns>0</ns>
+    <id>3</id>
+    <revision>
+      <timestamp>2026-11-03T08:00:00Z</timestamp>
+      <text xml:space="preserve">'''Marlowe Harbour''' is an invented port town of {{km2|12}} on the [[Tidewater Coast|tidewater coast]].
+[[File:Harbour.jpg|thumb|The harbour]]
+[[Category:Invented places]]
+
+==Understand==
+&lt;!-- nothing yet --&gt;
+
+==Get in==
+The drive from Fernby takes about {{km|85}}. Flights land at Marlowe Airport ({{IATA|MRH}}).
+* {{go | name=Marlowe Bus Depot | address=1 Depot Rd | price=$12 | content=Buses to Fernby twice a day.}}
+
+==Do==
+* {{marker|type=see|name=Gull Rock|lat=44.6|long=-63.6}} is a short walk from the pier.
+* {{do | name=Harbour Kayaks | url=https://kayaks.example | phone={{phone|+1 902 555-0100}} | tollfree=+1 800 555-0100 | hours=May–Oct: 9AM–6PM | price=$40 per hour | lat=44.51 | long=-63.52 | content=Guided paddles around Gull Rock.}}
+
+===Winter sports===
+Winters reach {{c|-20}}, and the [https://ski.example town hill] opens in December.
+{{listing | type=do | name=Town Hill | content=Two lifts and a&lt;br&gt;tubing run.}}
+
+====Cross-country====
+{| class="wikitable"
+! Trail !! Length
+|-
+| Lighthouse loop || {{km|5}}
+|}
+
+==Eat==
+* {{eat | name=Chowder House | alt=The Chowder | url=javascript:alert(1) | latitude=44.52 | longitude=-63.53 | price=$12–25 | content=Seafood chowder and [[fish and chips]].}}
+* {{listing | type=city | name=Night Market | lat=NA | long=-63.5 | content=Food stalls on Fridays.}}
+* {{learn | name=Marlowe Cooking School | content=Weekend classes.}}
+* {{eat | name= | content= }}
+
+==Sleep==
+&lt;div&gt;{{sleep | name=Harbour Inn | checkin=3PM | checkout=11AM | content=Rooms over the water.}}&lt;/div&gt;
+
+==Drink==
+* {{drink | name=The Lantern | content=Local beer.}}
+
+==Buy==
+* {{buy | name=Net Loft | content=Rope and souvenirs.}}
+
+==See==
+* {{see | name=Marlowe Museum | content=Ship models.}}
+
+{{IsPartOf|Nova Scotia}}
+{{guidecity}}
+{{geo|44.5|-63.5}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Marlowe</title>
+    <ns>0</ns>
+    <id>4</id>
+    <redirect title="Marlowe Harbour" />
+    <revision>
+      <timestamp>2026-11-03T08:00:00Z</timestamp>
+      <text xml:space="preserve">#REDIRECT [[Marlowe Harbour]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Fernland</title>
+    <ns>0</ns>
+    <id>5</id>
+    <revision>
+      <timestamp>2026-11-04T08:00:00Z</timestamp>
+      <text xml:space="preserve">An invented country elsewhere. {{IsPartOf|Imaginary Continent}} {{usablecountry}}
+* {{see | name=Fern Tower | content=Not in Canada.}}</text>
+    </revision>
+  </page>
+</mediawiki>

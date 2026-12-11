@@ -136,6 +136,22 @@ wheels = [
 ]
 
 [[package]]
+name = "mwparserfromhell"
+version = "0.7.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/84/dfdd4ef77d40c0abf3ad9b45cc6298ff5ce086edecb950255821cd20c917/mwparserfromhell-0.7.3.tar.gz", hash = "sha256:e94bb2e4ea5ab28d8849acc2df08dcc760e73b809aa80e659fbb98ea75e817d6", size = 214344, upload-time = "2026-12-09T02:46:55.032Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0d/b3/275c3192b2e887fc041cd2da1f182d2288ff6fc295ffc35f3ccf7a0bf3bf/mwparserfromhell-0.7.3-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:dd7dee3ad5aa32fef1cfe8f08a570896407d80742079f60547f5b9287ed0c761", size = 154956, upload-time = "2026-12-09T02:45:59.674Z" },
+    { url = "https://files.pythonhosted.org/packages/85/62/966ded6a3a85efada7d138821876cbaee1d83be8841283e39fb604ee99d4/mwparserfromhell-0.7.3-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:458b4f08b36096ece958276bbab58f2a89e6e793662294b188e8870b80953ab9", size = 155024, upload-time = "2026-12-09T02:46:00.713Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/e8/570e8bd1e53f8d19abdda31b5f8bc0ff5ea96461532e261b078042cbcf2e/mwparserfromhell-0.7.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f683d648ef8811d94721b95747d92437ad7025c5218bea3678cc22bc90f9de35", size = 259983, upload-time = "2026-12-09T02:46:01.799Z" },
+    { url = "https://files.pythonhosted.org/packages/77/53/2e0318423e6eb43b32a07d4f305caa8e5512d9f94e7dfcc8f1456cb82416/mwparserfromhell-0.7.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:e6f25f8c3c1c54fc53802cbc565dc832f253075cc79953e10dbb9c72f854e0de", size = 255249, upload-time = "2026-12-09T02:46:02.939Z" },
+    { url = "https://files.pythonhosted.org/packages/38/06/ae23a7cf0fa0d38e524abd19ff20d2e59234ca56a3fae2f3009abbd04e42/mwparserfromhell-0.7.3-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:4b928c31d894712078c93e7f461fc58f5498b6c892f5e895b92809cf4002fca6", size = 256283, upload-time = "2026-12-09T02:46:04.219Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/06/cffc5316bf8b8021375cc5decc07e926ccc0a2f7815089a064f6c4efab7f/mwparserfromhell-0.7.3-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:324e507c78bebce3fd751cfa903e481f5d6533b4250d72ee792490de552ac701", size = 252624, upload-time = "2026-12-09T02:46:05.275Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/f9/48a114108840e5f7c53233fa6ea5ee8b398f3aa7c9a03d4224eea351e15e/mwparserfromhell-0.7.3-cp312-cp312-win32.whl", hash = "sha256:0e91f6487e926754310c22a76286221d5c6cc1b9b3674ec041e04c60553000ce", size = 153432, upload-time = "2026-12-09T02:46:07.416Z" },
+    { url = "https://files.pythonhosted.org/packages/59/63/8c786835bdc80a27846b9f0a8fa2e7ee729e79add83e98c7dc7ff32add72/mwparserfromhell-0.7.3-cp312-cp312-win_amd64.whl", hash = "sha256:6dfa6508f293587ad3119aa0c9662d6b2aa5760eba77963f66c365748167c1b4", size = 155821, upload-time = "2026-12-09T02:46:08.455Z" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
@@ -339,6 +355,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "mwparserfromhell" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
     { name = "uvicorn" },
@@ -354,6 +371,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.166,<1" },
+    { name = "mwparserfromhell", specifier = ">=0.7,<0.8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3,<4" },
     { name = "pydantic-settings", specifier = ">=2.16,<3" },
     { name = "uvicorn", specifier = ">=0.56,<1" },
