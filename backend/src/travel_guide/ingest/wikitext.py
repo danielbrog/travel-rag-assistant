@@ -112,7 +112,7 @@ def _inline(code: mw.wikicode.Wikicode | None) -> str:
 
 
 def _tag_text(tag: Tag) -> str:
-    name = tag.tag.strip_code().strip().lower()
+    name = tag.tag.strip().lower()
     if name == "br":
         return "\n"
     if name in DROPPED_TAGS or tag.contents is None:  # also list markers: * # : ;
