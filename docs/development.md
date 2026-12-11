@@ -85,12 +85,13 @@ Migrations are numbered SQL files in `backend/src/travel_guide/db/migrations/`, 
 
 ## Ingest
 
-Ingest turns the Wikivoyage dump into rows in the database. It runs on your machine, never in AWS. It's being built in steps: so far it downloads the dump, selects the Canadian articles ([ADR 0011](decisions/0011-ingest-dump-and-canada-selection.md)) and parses them into a file ([ADR 0012](decisions/0012-parse-articles-to-jsonl.md)). From `backend/`:
+Ingest turns the Wikivoyage dump into rows in the database. It runs on your machine, never in AWS. It's being built in steps: so far it downloads the dump, selects the Canadian articles ([ADR 0011](decisions/0011-ingest-dump-and-canada-selection.md)), parses them into a file ([ADR 0012](decisions/0012-parse-articles-to-jsonl.md)), and chunks, embeds and loads them into the database ([ADR 0013](decisions/0013-chunking-embedding-and-loading.md)). From `backend/`:
 
 ```
 uv run python -m travel_guide.ingest.download    # fetch the latest dump into data/raw/
 uv run python -m travel_guide.ingest.canada      # select the Canadian articles, print a summary
 uv run python -m travel_guide.ingest.parse       # parse them into data/processed/articles.jsonl
+uv run python -m travel_guide.ingest.embed       # chunk, embed and load them into the database
 ```
 
 - **Download:** about 130 MB from dumps.wikimedia.org, saved as `data/raw/enwikivoyage-<date>-pages-articles.xml.bz2` and checked against the published sha1. If a file with the right sha1 is already there (including one saved under the old `latest` name), nothing is downloaded. `--date YYYYMMDD` picks an older dump; `--force` downloads again.
@@ -103,9 +104,17 @@ uv run python -m travel_guide.ingest.parse       # parse them into data/processe
   - articles and listings are printed next to the 2026-12-01 counts (1,263 and 26,164). These are the same `REFERENCE_*` constants as above.
   - every listing type should have entries; a warning names any that has none.
   - "article types" and "article quality" should only show Wikivoyage's usual values (city, region, park…; outline, usable, guide, star), plus a few articles with no status template.
+- **Embed:** chunks every article, embeds the chunks with all-MiniLM-L6-v2, then replaces everything in `DATABASE_URL` in one transaction and rebuilds the vector index. Run it against the local database first (start it and run `migrate`). If `backend/.env` holds Neon's URL, the command loads Neon: it prints `database: local` or `database: remote` before it writes, and you can make sure with `$env:DATABASE_URL = "postgresql://travel@127.0.0.1:5432/travel"` for that shell. A failed run leaves the old data in place; run it again.
+  - The first run downloads the model (about 90 MB) into `data/models/` (`FASTEMBED_CACHE_PATH` to change).
+  - A full load takes about 25 minutes on a laptop, mostly embedding, and under 1 GB of memory; the summary prints the chunk counts and the table and index sizes.
+  - `--dry-run` only chunks and prints counts, short-chunk numbers and token sizes (about half a minute, no database). Use it when changing chunking rules.
+  - `--limit N` loads only the first N articles for a quick try; it still replaces everything in the database.
+  - Every load empties the activity and season tags; re-run tagging after it (slice 5).
+  - Change any chunking or parsing rule → bump `CHUNKER_VERSION` in `ingest/chunk.py` and reload.
+- **The embedding snapshot:** `tests/test_embeddings.py` checks the model still gives the vectors saved in `tests/fixtures/embedding_snapshot.json`. If it fails after a fastembed upgrade or a change in the model files on Hugging Face, the stored chunks no longer match new questions. Regenerate it with `uv run python tests/make_embedding_snapshot.py` only once you've decided to keep the change, then reload everything.
 - **What parsing keeps:** rules in `ingest/wikitext.py` decide which templates become text (for example `{{km|5}}` → "5 km", region lists, place markers); every other template is dropped. To keep a new one, add a line to `INLINE_TEMPLATES` or `_template_text` with a test.
 - **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
-- **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump.
+- **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump. `test_embeddings.py` needs the model, so the first test run downloads it.
 
 ## Settings and Neon
 
@@ -113,6 +122,6 @@ Settings come from environment variables, listed in `backend/.env.example`. To c
 
 - **Database URL:** the default is `postgresql://travel@127.0.0.1:5432/travel`. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds.
 - **Neon:** Neon gives two URLs for the same database.
-  - The **direct** URL is for running `migrate` (and later ingest) from your machine: put it in `backend/.env` as `DATABASE_URL`, then remove it when you're done.
+  - The **direct** URL is for running `migrate` (and later ingest) from your machine: put it in `backend/.env` as `DATABASE_URL`, then remove it when you're done. Ingest's `embed` would load into it while it's there.
   - The **pooled** URL (its host contains `-pooler`) is for the deployed app, which reads it from AWS SSM.
 - **Secrets:** never commit a URL with a password, or any key. The pre-commit hook runs `scripts/scan_secrets.py`, which blocks them; run it by hand with `py -3 -I scripts/scan_secrets.py` (Windows) or `python3 -I scripts/scan_secrets.py`.

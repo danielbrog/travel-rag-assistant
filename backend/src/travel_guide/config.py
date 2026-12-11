@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -34,15 +34,19 @@ class Settings(BaseSettings):
     # Default: the repo's data/ folder; only meaningful in a source checkout (ingest is local).
     data_dir: Path = _REPO_ROOT / "data"
 
+    # env: FASTEMBED_CACHE_PATH (the name fastembed itself reads). Where the embedding model is
+    # downloaded (about 90 MB). Default: DATA_DIR/models.
+    fastembed_cache_path: Path = Field(default_factory=lambda data: data["data_dir"] / "models")
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _upper_case(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
 
-    @field_validator("data_dir")
+    @field_validator("data_dir", "fastembed_cache_path")
     @classmethod
     def _absolute(cls, value: Path) -> Path:
-        # A relative DATA_DIR is resolved against the current directory, once, here.
+        # A relative path is resolved against the current directory, once, here.
         return value.expanduser().resolve()
 
 

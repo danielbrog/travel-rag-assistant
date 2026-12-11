@@ -9,7 +9,7 @@ Open-ended questions get broad suggestions plus an offer to narrow down (by prov
 - **Backend:** Python 3.12 + FastAPI, in `backend/`
 - **Python tooling:** uv; lint and format with `ruff`
 - **LLM:** Claude API via the Anthropic Python SDK. Default model: Claude Haiku (lowest-cost), configurable by env var
-- **Embeddings:** `all-MiniLM-L6-v2` (384 dims). Run through `fastembed` (ONNX, no PyTorch) at both ingestion and query time (ADR 0002). Pin its version; a snapshot test catches upgrades that change the output
+- **Embeddings:** `all-MiniLM-L6-v2` (384 dims). Run through `fastembed` (ONNX, no PyTorch) at both ingestion and query time (ADR 0002). Pin its version; a snapshot test catches upgrades that change the output (fastembed doesn't pin the model files themselves; ADR 0013)
 - **Vector DB:** PostgreSQL + pgvector. Local: Docker. Production: Neon free tier (ADR 0004)
 - **Front end:** Angular (TypeScript) in `frontend/`. Use modern Angular: standalone components and signals, no NgModules
 - **Tests/CI:** pytest, Angular unit tests, `terraform validate`; GitHub Actions on every PR and on `main`
@@ -68,7 +68,7 @@ Reasoning: ADR 0009.
 
 ## Layout
 
-- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011).
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval.
 - `frontend/`: the Angular chat page.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
@@ -113,6 +113,7 @@ Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
 - `uv run python -m travel_guide.ingest.download`: download the latest Wikivoyage dump into `data/raw/` (checked by sha1; keeps a matching file)
 - `uv run python -m travel_guide.ingest.canada`: select the Canadian articles from the dump and print counts per province (writes nothing)
 - `uv run python -m travel_guide.ingest.parse`: parse the Canadian articles into `data/processed/articles.jsonl` (ADR 0012)
+- `uv run python -m travel_guide.ingest.embed`: chunk, embed and load the parsed articles into `DATABASE_URL`, replacing what is there (ADR 0013); `--dry-run` only prints chunk counts and sizes, `--limit N` loads the first N articles
 - `uv run pytest -m db`: the database tests; they use `TEST_DATABASE_URL` (default local), never `.env`, and only a throwaway `travel_test` database on this machine
 - `uv run ruff check .` and `uv run ruff format .`: lint and format
 
@@ -122,4 +123,4 @@ A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs
 
 The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
 
-Still to come: run ingest, run the front end.
+Still to come: tag activities and seasons, run the front end.
