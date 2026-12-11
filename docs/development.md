@@ -106,7 +106,7 @@ uv run python -m travel_guide.ingest.embed       # chunk, embed and load them in
   - "article types" and "article quality" should only show Wikivoyage's usual values (city, region, park…; outline, usable, guide, star), plus a few articles with no status template.
 - **Embed:** chunks every article, embeds the chunks with all-MiniLM-L6-v2, then replaces everything in `DATABASE_URL` in one transaction and rebuilds the vector index. Run it against the local database first (start it and run `migrate`). If `backend/.env` holds Neon's URL, the command loads Neon: it prints `database: local` or `database: remote` before it writes, and you can make sure with `$env:DATABASE_URL = "postgresql://travel@127.0.0.1:5432/travel"` for that shell. A failed run leaves the old data in place; run it again.
   - The first run downloads the model (about 90 MB) into `data/models/` (`FASTEMBED_CACHE_PATH` to change).
-  - A full load takes about 25 minutes on a laptop, mostly embedding, and under 1 GB of memory; the summary prints the chunk counts and the table and index sizes.
+  - A full load takes about 15 minutes on a laptop, mostly embedding, and under 1 GB of memory; the summary prints the chunk counts and the table and index sizes.
   - `--dry-run` only chunks and prints counts, short-chunk numbers and token sizes (about half a minute, no database). Use it when changing chunking rules.
   - `--limit N` loads only the first N articles for a quick try; it still replaces everything in the database.
   - Every load empties the activity and season tags; re-run tagging after it (slice 5).
