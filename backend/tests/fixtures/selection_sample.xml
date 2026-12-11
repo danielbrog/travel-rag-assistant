@@ -1,0 +1,177 @@
+<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.11/" version="0.11" xml:lang="en">
+  <siteinfo>
+    <sitename>Wikivoyage</sitename>
+    <dbname>enwikivoyage</dbname>
+  </siteinfo>
+  <page>
+    <title>Canada</title>
+    <ns>0</ns>
+    <id>1</id>
+    <revision>
+      <id>101</id>
+      <timestamp>2026-11-02T10:00:00Z</timestamp>
+      <text bytes="80" xml:space="preserve">A large country with many regions. {{outlinecountry}} {{IsPartOf|North America}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Atlantic Canada</title>
+    <ns>0</ns>
+    <id>2</id>
+    <revision>
+      <id>102</id>
+      <timestamp>2026-11-03T10:00:00Z</timestamp>
+      <text bytes="60" xml:space="preserve">Four provinces by the sea. {{usableregion}} {{IsPartOf|Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Nova Scotia</title>
+    <ns>0</ns>
+    <id>3</id>
+    <revision>
+      <id>103</id>
+      <timestamp>2026-11-04T10:00:00Z</timestamp>
+      <text bytes="60" xml:space="preserve">A seaside province. {{guideregion}} {{IsPartOf|Atlantic Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Quebec</title>
+    <ns>0</ns>
+    <id>4</id>
+    <revision>
+      <id>104</id>
+      <timestamp>2026-11-05T10:00:00Z</timestamp>
+      <text bytes="40" xml:space="preserve">A large province. {{Guideregion}} {{isPartOf|Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Marlowe Harbour</title>
+    <ns>0</ns>
+    <id>5</id>
+    <revision>
+      <id>105</id>
+      <timestamp>2026-11-06T10:00:00Z</timestamp>
+      <text bytes="60" xml:space="preserve">An invented port town. {{usablecity}} {{IsPartOf|Nova Scotia}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Marlowe harbour (NS)</title>
+    <ns>0</ns>
+    <id>6</id>
+    <redirect title="Marlowe Harbour" />
+    <revision>
+      <id>106</id>
+      <timestamp>2026-11-06T10:00:00Z</timestamp>
+      <text bytes="30" xml:space="preserve">#REDIRECT [[Marlowe Harbour]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Old Marlowe</title>
+    <ns>0</ns>
+    <id>7</id>
+    <revision>
+      <id>107</id>
+      <timestamp>2026-11-06T10:00:00Z</timestamp>
+      <text bytes="30" xml:space="preserve">#redirect [[Marlowe Harbour#History]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Marlowe Harbour/Old Town</title>
+    <ns>0</ns>
+    <id>8</id>
+    <revision>
+      <id>108</id>
+      <timestamp>2026-11-07T10:00:00Z</timestamp>
+      <text bytes="60" xml:space="preserve">The invented old quarter. {{outlinedistrict}} {{ispartof|Marlowe_harbour (NS)#Old}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Tidewater Coast</title>
+    <ns>0</ns>
+    <id>9</id>
+    <revision>
+      <id>109</id>
+      <timestamp>2026-11-08T10:00:00Z</timestamp>
+      <text bytes="80" xml:space="preserve">An invented coast. &lt;!-- {{IsPartOf|Quebec}} --&gt; {{outlineregion}} {{IsPartOf| Nova Scotia }}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Lac Brume</title>
+    <ns>0</ns>
+    <id>10</id>
+    <revision>
+      <id>110</id>
+      <timestamp>2026-11-09T10:00:00Z</timestamp>
+      <text bytes="60" xml:space="preserve">An invented lake town. {{IsPartOf|1=Quebec}} {{IsPartOf|Nova Scotia}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Wikivoyage:Canada notes</title>
+    <ns>4</ns>
+    <id>11</id>
+    <revision>
+      <id>111</id>
+      <timestamp>2026-11-10T10:00:00Z</timestamp>
+      <text bytes="30" xml:space="preserve">Project notes. {{IsPartOf|Canada}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Greywater Park</title>
+    <ns>0</ns>
+    <id>12</id>
+    <revision>
+      <id>112</id>
+      <timestamp>2026-11-11T10:00:00Z</timestamp>
+      <text bytes="50" xml:space="preserve">An invented park. {{IsPartOf|Northern Ontario Wilds}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Fernland</title>
+    <ns>0</ns>
+    <id>13</id>
+    <revision>
+      <id>113</id>
+      <timestamp>2026-11-12T10:00:00Z</timestamp>
+      <text bytes="50" xml:space="preserve">An invented country. {{IsPartOf|Imaginary Continent}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Fern Valley</title>
+    <ns>0</ns>
+    <id>14</id>
+    <revision>
+      <id>114</id>
+      <timestamp>2026-11-12T10:00:00Z</timestamp>
+      <text bytes="40" xml:space="preserve">An invented region. {{IsPartOf|Fernland}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Fernton</title>
+    <ns>0</ns>
+    <id>15</id>
+    <revision>
+      <id>115</id>
+      <timestamp>2026-11-12T10:00:00Z</timestamp>
+      <text bytes="40" xml:space="preserve">An invented town. {{IsPartOf|Fern Valley}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Loop One</title>
+    <ns>0</ns>
+    <id>16</id>
+    <revision>
+      <id>116</id>
+      <timestamp>2026-11-13T10:00:00Z</timestamp>
+      <text bytes="30" xml:space="preserve">{{IsPartOf|Loop Two}}</text>
+    </revision>
+  </page>
+  <page>
+    <title>Loop Two</title>
+    <ns>0</ns>
+    <id>17</id>
+    <revision>
+      <id>117</id>
+      <timestamp>2026-11-13T10:00:00Z</timestamp>
+      <text bytes="30" xml:space="preserve">{{IsPartOf|Loop One}}</text>
+    </revision>
+  </page>
+</mediawiki>

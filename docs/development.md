@@ -83,6 +83,23 @@ Migrations are numbered SQL files in `backend/src/travel_guide/db/migrations/`, 
 - Each file runs inside a transaction, so don't put `BEGIN`/`COMMIT` or `CREATE INDEX CONCURRENTLY` in it.
 - To start again from an empty local database: `docker compose down -v`, then `up` and `migrate`.
 
+## Ingest
+
+Ingest turns the Wikivoyage dump into rows in the database. It runs on your machine, never in AWS. It's being built in steps: so far it downloads the dump and selects the Canadian articles ([ADR 0011](decisions/0011-ingest-dump-and-canada-selection.md)). From `backend/`:
+
+```
+uv run python -m travel_guide.ingest.download    # fetch the latest dump into data/raw/
+uv run python -m travel_guide.ingest.canada      # select the Canadian articles, print a summary
+```
+
+- **Download:** about 130 MB from dumps.wikimedia.org, saved as `data/raw/enwikivoyage-<date>-pages-articles.xml.bz2` and checked against the published sha1. If a file with the right sha1 is already there (including one saved under the old `latest` name), nothing is downloaded. `--date YYYYMMDD` picks an older dump; `--force` downloads again.
+- **Select:** reads the newest dated dump in `data/raw/` (or `--dump PATH`) in about half a minute and writes nothing. Check the summary:
+  - the Canadian article count is printed next to the count from the 2026-12-01 dump (1,245). A small change is normal as Wikivoyage is edited; a large one needs a look. After checking a new dump, update `REFERENCE_DUMP` and `REFERENCE_ARTICLES` in `canada.py`.
+  - every province and territory should have articles; a warning names any that has none. Only `Canada`, the super-regions (Atlantic Canada, Prairies, Northern Canada) and national pages should have no province.
+  - "dropped Canadian-looking pages" lists pages that mention Canada or a province but aren't selected. Canada-wide travel topics without `{{IsPartOf}}` are expected there for now.
+- **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
+- **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump.
+
 ## Settings and Neon
 
 Settings come from environment variables, listed in `backend/.env.example`. To change them locally, copy it to `backend/.env` (git-ignored). Locally you don't need any: the defaults point at the Docker database.

@@ -26,7 +26,7 @@ Open-ended questions get broad suggestions plus an offer to narrow down (by prov
   - `chunk_kind`: `text` or `listing`; `listing_type` for listings (see, do, eat, sleep…)
   - `article_title`, `source_url`, `section` plus subsection path (e.g. `Do › Winter sports`)
   - `region_path` from `{{IsPartOf}}`, e.g. `Canada › Ontario › Eastern Ontario › Ottawa`; `province` derived from it
-  - `article_type` from status templates (city, region, park, itinerary, travel topic)
+  - `article_type` from status templates (city, region, park, itinerary, topic)
   - `article_quality` (outline / usable / guide / star), used to rank fuller pages higher
   - `lat`, `lon` from `{{geo}}` (article) or the listing's own coordinates; also used to find the nearest climate station
   - `last_edited` from the dump revision timestamp; show it with answers
@@ -68,7 +68,7 @@ Reasoning: ADR 0009.
 
 ## Layout
 
-- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations.
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011).
 - `frontend/`: the Angular chat page.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
@@ -110,6 +110,8 @@ Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
 - `uv run pytest`: run the tests (`-m "not db"` skips the ones that need Postgres)
 - `docker compose up -d --wait`: start the local Postgres + pgvector (`docker compose down` stops it; `-v` also wipes its data)
 - `uv run python -m travel_guide.db.migrate`: apply the SQL migrations in `src/travel_guide/db/migrations/` (forward only; ADR 0010)
+- `uv run python -m travel_guide.ingest.download`: download the latest Wikivoyage dump into `data/raw/` (checked by sha1; keeps a matching file)
+- `uv run python -m travel_guide.ingest.canada`: select the Canadian articles from the dump and print counts per province (writes nothing)
 - `uv run pytest -m db`: the database tests; they use `TEST_DATABASE_URL` (default local), never `.env`, and only a throwaway `travel_test` database on this machine
 - `uv run ruff check .` and `uv run ruff format .`: lint and format
 
