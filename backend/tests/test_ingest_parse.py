@@ -21,6 +21,7 @@ def test_only_canadian_articles_are_parsed(articles):
         ("Canada", None),
         ("Nova Scotia", "Nova Scotia"),
         ("Marlowe Harbour", "Nova Scotia"),
+        ("Winter Roads", None),
     ]
 
 
@@ -75,6 +76,17 @@ def test_city_page(articles):
     assert by_path[("Sleep",)].listings[0].checkin == "3PM"
 
 
+def test_canada_wide_topic(articles):
+    topic = articles[3]
+    assert topic.region_path == ["Canada", "Winter Roads"]
+    # {{informativetopic}} is an old name for {{usabletopic}}.
+    assert (topic.article_type, topic.article_quality) == ("topic", "usable")
+    assert [(s.path, s.text) for s in topic.sections] == [
+        ([], "Winter roads in the invented north need care."),
+        (["Tires"], "Carry chains on mountain passes."),
+    ]
+
+
 def test_jsonl_round_trip(articles, tmp_path):
     out = tmp_path / "processed" / "articles.jsonl"
     write_articles(out, articles)
@@ -87,11 +99,11 @@ def test_summary(articles):
     summary = format_summary(articles, "sample.xml")
     assert summary.startswith("dump:          sample.xml\n")
     # Fixture counts are fixed; the bracketed reference changes when a new dump is checked.
-    assert f"articles:      3  ({REFERENCE_DUMP} dump: {REFERENCE_ARTICLES})" in summary
+    assert f"articles:      4  ({REFERENCE_DUMP} dump: {REFERENCE_ARTICLES})" in summary
     assert f"listings:      10  ({REFERENCE_DUMP} dump: {REFERENCE_LISTINGS})" in summary
     assert "  go               1" in summary
     assert "with coordinates: 2 articles, 2 listings" in summary
-    assert "article types:     country 1, region 1, city 1" in summary
+    assert "article types:     country 1, region 1, city 1, topic 1" in summary
     assert "WARNING" not in summary
 
 
@@ -104,7 +116,7 @@ def test_summary_warns_about_a_missing_listing_type(articles):
 def test_main_writes_the_file(tmp_path, capsys):
     out = tmp_path / "articles.jsonl"
     assert parse.main(["--dump", str(FIXTURE), "--out", str(out)]) == 0
-    assert len(out.read_text(encoding="utf-8").splitlines()) == 3
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 4
     assert f"wrote {out}" in capsys.readouterr().out
 
 

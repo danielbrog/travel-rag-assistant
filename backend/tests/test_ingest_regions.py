@@ -9,9 +9,12 @@ from travel_guide.ingest.regions import (
     PROVINCES,
     RegionIndex,
     build_index,
+    canada_wide_path,
     normalize_title,
     parent_of,
+    province_in_title,
     province_of,
+    topic_places_of,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "selection_sample.xml"
@@ -127,3 +130,46 @@ def test_every_province_and_territory_is_recognised():
     assert len(PROVINCES) == 13
     for name in PROVINCES:
         assert province_of(["Canada", name.upper()]) == name
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("{{PartOfTopic|Driving|Canada}}", ["Canada"]),
+        ("{{ partoftopic | Beer | canada }}", ["Canada"]),  # case and spaces
+        ("{{PartOfTopic|Wine}}", []),  # no place
+        ("<!-- {{PartOfTopic|Hiking|Canada}} --> {{PartOfTopic|Hiking|Japan}}", ["Japan"]),
+        (
+            "{{PartOfTopic|Food|North America}} {{PartOfTopic|Beer|Canada}}",
+            ["North America", "Canada"],
+        ),
+        ("{{IsPartOf|Canada}}", []),
+    ],
+)
+def test_topic_places_of(text, expected):
+    assert topic_places_of(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Beer in Ontario", "Ontario"),
+        ("Camping in British Columbia", "British Columbia"),
+        ("Food of Québec", "Quebec"),  # accents ignored
+        ("Ontario and Quebec by rail", None),  # two provinces
+        ("Driving in Canada", None),
+        ("LGBT Toronto", None),  # a city is not a province
+        ("Yukonsville", None),  # whole words only
+    ],
+)
+def test_province_in_title(title, expected):
+    assert province_in_title(title) == expected
+
+
+def test_canada_wide_path():
+    assert canada_wide_path("Beer in Ontario", "Ontario") == [
+        "Canada",
+        "Ontario",
+        "Beer in Ontario",
+    ]
+    assert canada_wide_path("Driving in Canada", None) == ["Canada", "Driving in Canada"]

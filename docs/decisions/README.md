@@ -14,7 +14,7 @@ Short records of the significant design decisions in this project: the context, 
 | [0008](0008-cost-and-abuse-guards.md) | Access code, daily cap, throttling and budget | Accepted |
 | [0009](0009-session-history-and-privacy.md) | Session-only chat history, no logging or analytics | Accepted |
 | [0010](0010-database-schema-and-migrations.md) | Database schema, migrations and driver | Accepted |
-| [0011](0011-ingest-dump-and-canada-selection.md) | Downloading the dump and selecting Canadian articles | Accepted |
+| [0011](0011-ingest-dump-and-canada-selection.md) | Downloading the dump and selecting Canadian articles and topics | Accepted |
 | [0012](0012-parse-articles-to-jsonl.md) | Parsing articles into a JSONL file | Accepted |
 
 ## Template
