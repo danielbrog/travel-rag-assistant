@@ -9,6 +9,7 @@ def _clean_env(monkeypatch):
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("DATA_DIR", raising=False)
+    monkeypatch.delenv("FASTEMBED_CACHE_PATH", raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -54,3 +55,14 @@ def test_relative_data_dir_is_resolved_against_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DATA_DIR", "somewhere")
     assert Settings(_env_file=None).data_dir == tmp_path.resolve() / "somewhere"
+
+
+def test_model_cache_defaults_under_data_dir(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    assert Settings(_env_file=None).fastembed_cache_path == tmp_path.resolve() / "models"
+
+
+def test_relative_model_cache_is_resolved_against_cwd(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", "models")
+    assert Settings(_env_file=None).fastembed_cache_path == tmp_path.resolve() / "models"

@@ -1,0 +1,35 @@
+# 0013. Chunking, embedding and loading into pgvector
+
+- Status: Accepted
+- Date: 2026-12-11
+
+## Context
+
+[0012](0012-parse-articles-to-jsonl.md) leaves the Canadian articles in `data/processed/articles.jsonl`. [0003](0003-chunks-and-metadata.md) set the shape of the chunks (text chunks of about 200 tokens with about 30 overlap, one chunk per listing), and [0002](0002-embeddings-minilm-and-fastembed.md) the model (all-MiniLM-L6-v2 through fastembed, pinned, with a snapshot test). The model reads at most 256 word pieces, two of them special tokens; anything past that is cut off without warning. Chunk size and wording will be tuned against the evaluation set (slice 9), so a load will be redone many times.
+
+## Decision
+
+1. **Count tokens with the model's own tokenizer.** The chunker uses a copy of fastembed's tokenizer with truncation and padding turned off (fastembed's own `token_count` stops at 256). The model's tokenizer is left as it is, since changing it would change the vectors.
+2. **Text chunks are embedded with a heading, and stored without it.** The embedded text starts with `"{title}, {province} › {section}"` (province left out when unknown or when it is the article itself; section left out for the lead). Prose such as "the harbour is busiest in July" never names its place, so without the heading it can't be found by place. The stored `content` is the bare text: citations are built from the article and section columns, and storing the heading would repeat them. The heading counts toward the 200-token budget, so no embedded text passes the model's limit.
+3. **Splitting:** a section is split at lines, then sentences, then fixed token windows, and packed up to the budget. The next chunk repeats the last whole lines or sentences of the one before, up to 30 tokens, inside the same section only. **Text chunks under 10 tokens are dropped**: they are mostly "Go next: Oshawa and Toronto" or a bare website name, and their embedding is almost all heading, so they matched any question about that town and section (506 chunks on the 2026-12-01 dump). Slice 9 can compare results with and without them (`MIN_TEXT_TOKENS` in `chunk.py`).
+4. **Listing chunks:** one readable paragraph per listing, in the form *"Bluenose II Restaurant (Eat, Halifax, Nova Scotia). 1824 Hollis St. Price: $12–25. Hours: 7AM–9PM daily. …"*, with directions after the address. Price and hours stay as text. Check-in and check-out times, phone numbers and the website are stored for Claude to read but left out of the embedded text, where digits and URLs only blur the meaning. A listing with nothing but a type is skipped. Text chunks have no coordinates; a listing has its own when Wikivoyage gives them.
+5. **Chunk keys** are `{title}#s{section index}#t{n}` for text and `{title}#s{section index}#l{listing index}` for listings: the section's position, because paths can repeat ([0012](0012-parse-articles-to-jsonl.md)). `#` can't appear in a page title.
+6. **Each load replaces everything.** `python -m travel_guide.ingest.embed` first checks the database is reachable and migrated, then chunks and embeds all articles in memory, then in one transaction drops the vector index, empties `chunks`, `articles` and `ingest_recipes`, inserts everything, rebuilds the HNSW index (`vector_cosine_ops`, default settings, built in one process with `maintenance_work_mem` 256 MB) and runs `ANALYZE`. If embedding or the database fails, the old data and index stay. The single `ingest_recipes` row names the model and `CHUNKER_VERSION`, bumped by hand whenever chunking or parsing rules change; emptying the table each load means exactly one recipe is in use.
+7. **Tags are rebuilt after every load.** Activities and seasons (slice 5) start empty on each load. Keeping them across loads would need stable chunk identities, and positional keys aren't: inserting one section shifts every key after it.
+
+## Alternatives considered
+
+- **Incremental upsert** (embed only changed chunks, delete vanished ones, keep tags): saves embedding time on a monthly refresh, but needs a diff of every chunk, per-article deletes and index management (about 100 more lines), and would attach old tags to new text when keys shift. Most loads change the chunking anyway, which rewrites every chunk.
+- **Store the heading in `content`:** duplicates the citation columns in every chunk and in every prompt.
+- **Pin the Hugging Face model revision** (download by commit, pass the folder to fastembed): truly reproducible model files, but more code and an untested folder layout. The snapshot test detects a change instead (below).
+- **A CI cache for the model:** keyed on the lockfile it would freeze the files and hide an upstream change from the snapshot test. CI downloads the model (about 90 MB) on every run.
+- **Keep every text chunk however short:** see decision 3.
+
+## Consequences
+
+- **The model files aren't pinned.** fastembed's version is pinned (`fastembed==0.9.1`), but it downloads the latest files of the Hugging Face repo `Qdrant/all-MiniLM-L6-v2-onnx`. `tests/test_embeddings.py` compares vectors for fixed texts with `tests/fixtures/embedding_snapshot.json` (cosine at least 0.9999). If it fails, the query side and the stored chunks may no longer match: re-embed everything (and regenerate the snapshot) or find what changed. The ONNX files are a third-party conversion of the original model; their output wasn't compared with sentence-transformers.
+- A full load (42,387 chunks on the 2026-12-01 dump: 16,223 text, 26,164 listings) takes about 14 minutes on a laptop CPU, almost all of it embedding, and the chunks table takes 174 MB including the 83 MB vector index, against Neon's 1 GB free storage. Embedding runs in batches of 32, shortest texts first: each batch is padded to its longest text, so batches of 256 used over 4 GB of memory (32: under 1 GB), and sorting by length makes embedding about 40% faster with identical vectors.
+- A crash during embedding loses that run's work; run it again.
+- Loading takes an exclusive lock on both tables until it commits, which blocks queries for a few minutes. Fine before launch; a live refresh (after launch) would load into new tables and swap them.
+- **For slice 6:** embed questions with the same `Embedder`; check that exactly one recipe is in use and that it names `MODEL_NAME`; use a listing's coordinates when it has them, else its article's; set `hnsw.iterative_scan` for filtered searches (pgvector 0.8 returns too few rows from a selective filter without it); keep national pages with `province = X OR province IS NULL`.
+- **For slice 12:** bake the model files into the Lambda image with `FASTEMBED_CACHE_PATH` pointing at them and `HF_HUB_OFFLINE=1` (the `DATA_DIR/models` default only works in a source checkout), and run the snapshot test against the baked files. How to load Neon (this command against its direct URL, or `pg_dump` and restore of the local database) and whether 256 MB `maintenance_work_mem` works on Neon's smallest compute are still to check.

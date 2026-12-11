@@ -16,6 +16,7 @@ Short records of the significant design decisions in this project: the context, 
 | [0010](0010-database-schema-and-migrations.md) | Database schema, migrations and driver | Accepted |
 | [0011](0011-ingest-dump-and-canada-selection.md) | Downloading the dump and selecting Canadian articles and topics | Accepted |
 | [0012](0012-parse-articles-to-jsonl.md) | Parsing articles into a JSONL file | Accepted |
+| [0013](0013-chunking-embedding-and-loading.md) | Chunking, embedding and loading into pgvector | Accepted |
 
 ## Template
 
