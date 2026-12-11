@@ -75,6 +75,7 @@ At most 10 findings, most important first, numbered. For each:
 - **Where:** `path/to/file.py:123`
 - **What:** the issue, in a sentence or two.
 - **Impact:** the concrete effect in this app.
-- **Suggested fix:** a short snippet or the corrected wording.
+- **Suggested fix:** a short snippet or the corrected wording, and any existing code the fix
+  would make redundant, so it's removed with the fix.
 
 End with **Strengths:** 1–3 choices in this change worth keeping as patterns.
