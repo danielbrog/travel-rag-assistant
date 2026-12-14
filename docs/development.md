@@ -97,7 +97,7 @@ uv run python -m travel_guide.ingest.embed       # chunk, embed and load them in
 - **Download:** about 130 MB from dumps.wikimedia.org, saved as `data/raw/enwikivoyage-<date>-pages-articles.xml.bz2` and checked against the published sha1. If a file with the right sha1 is already there (including one saved under the old `latest` name), nothing is downloaded. `--date YYYYMMDD` picks an older dump; `--force` downloads again.
 - **Select:** reads the newest dated dump in `data/raw/` (or `--dump PATH`) in about half a minute and writes nothing. Check the summary:
   - the Canadian article count is printed next to the count from the 2026-12-01 dump (1,263). A small change is normal as Wikivoyage is edited; a large one needs a look. After checking a new dump with `parse` too, update all three `REFERENCE_*` constants in `canada.py` (dump date, articles, listings).
-  - every province and territory should have articles; a warning names any that has none. Only `Canada`, the super-regions (Atlantic Canada, Prairies, Northern Canada) and national pages should have no province.
+  - every province and territory should have articles; a warning names any that has none. Only `Canada`, the super-regions (Atlantic Canada, Prairies, Northern Canada), national pages and a few places spanning two provinces (Lloydminster, Cypress Hills…) should have no province ([ADR 0014](decisions/0014-retrieval-query-and-filters.md) lists them).
   - "Canada-wide pages" lists the topics and hand-listed pages selected without an `{{IsPartOf}}` chain, with their paths (18 on the 2026-12-01 dump). A warning names any title in `LISTED_PAGES` that's gone from the dump, usually a renamed page; only this summary shows it, not `parse`'s. To include another page, add it to `LISTED_PAGES` with its province.
   - "dropped Canadian-looking pages" lists pages that mention Canada or a province but aren't selected, with their `{{IsPartOf}}` or `{{PartOfTopic}}` place. Places outside Canada with Canadian names and pages covering the US and Canada together are expected there.
 - **Parse:** selects the Canadian articles again, then parses them into `data/processed/articles.jsonl` (one article per line, about 20 MB) in a little over a minute. `--dump PATH` and `--out PATH` override the defaults. Any error stops the run and names the article: fix the parser rather than skipping it. Check the summary:
@@ -115,6 +115,22 @@ uv run python -m travel_guide.ingest.embed       # chunk, embed and load them in
 - **What parsing keeps:** rules in `ingest/wikitext.py` decide which templates become text (for example `{{km|5}}` → "5 km", region lists, place markers); every other template is dropped. To keep a new one, add a line to `INLINE_TEMPLATES` or `_template_text` with a test.
 - **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
 - **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump. `test_embeddings.py` needs the model, so the first test run downloads it.
+
+## Retrieval
+
+Retrieval finds the chunks that best match a question ([ADR 0014](decisions/0014-retrieval-query-and-filters.md)); the answer endpoint (slice 7) and the retrieval eval (slice 6b) call `travel_guide.retrieve.retrieve()`. To try it by hand against the loaded local database, from `backend/`:
+
+```powershell
+$env:DATABASE_URL = "postgresql://travel@127.0.0.1:5432/travel"
+uv run python -m travel_guide.retrieve "where can I get seafood chowder?" --province "nova scotia"
+uv run python -m travel_guide.retrieve "bars" --region montreal --type drink --type eat -k 5
+uv run python -m travel_guide.retrieve "hiking trails" --near 52.873 -118.081 --radius-km 25
+```
+
+- It prints each hit's similarity (1 is the same direction as the question), article › section, listing, province and distance, and the start of the text.
+- Filters: `--province` (any case or accents; pages with no province, such as national ones, stay in), `--region` (any name in a region path: region, city, park), `--type` (repeatable: see, do, buy, eat, drink, sleep, go, listing), `--near LAT LON` with `--radius-km` (default 50). `-k` is 1 to 20 (default 8).
+- `retrieve failed: RetrievalError: database not loaded` means run ingest's `embed` first; `another embedding model` means the database was loaded with a different model: reload it.
+- The question goes on the command line, so it lands in your shell history. The app itself never logs questions.
 
 ## Settings and Neon
 

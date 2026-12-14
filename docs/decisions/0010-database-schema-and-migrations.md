@@ -22,7 +22,7 @@
   - `ingest_recipes`: one row per combination of embedding model and chunker version. Each chunk points at the recipe that built it, so vectors from different models or chunking rules can't be mixed without it showing.
   - `chunks`: one row per text chunk or listing, with `article_id` (deleted with its article), `recipe_id` (a recipe in use can't be deleted), the listing's own type, name and coordinates, activity and season tags, the text, and `embedding vector(384)`.
   - SQL enforces structure only: required columns, `chunk_kind`, listing fields only on listings, latitude and longitude together. Vocabularies (listing types, article quality, activities, seasons) are validated in Python at ingest, so one unexpected Wikivoyage value can't fail a whole batch.
-- **Indexes:** only `chunks.article_id` for now. The HNSW index (cosine) is built by ingest after the bulk load (slice 4), because building it on a loaded table is much faster than maintaining it during inserts. Filter indexes wait for retrieval queries that show they're needed (slice 6).
+- **Indexes:** only `chunks.article_id` for now. The HNSW index (cosine) is built by ingest after the bulk load (slice 4), because building it on a loaded table is much faster than maintaining it during inserts. Filter indexes wait for retrieval queries that show they're needed (slice 6: none needed, see [0014](0014-retrieval-query-and-filters.md)).
 - **Full precision `vector(384)`, not `halfvec`:** about 4-5 KB per chunk with its HNSW entry, so roughly 200-250 MB for 47,000 chunks. Even a refresh that loads a second copy before swapping (about 400-500 MB) fits in 1 GB.
 
 ## Alternatives considered

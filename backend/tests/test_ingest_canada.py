@@ -13,7 +13,7 @@ from travel_guide.ingest.canada import (
     select_canadian,
 )
 from travel_guide.ingest.dump import iter_pages
-from travel_guide.ingest.regions import PROVINCES
+from travel_guide.vocabulary import PROVINCES
 
 FIXTURE = Path(__file__).parent / "fixtures" / "selection_sample.xml"
 # Invented titles in place of LISTED_PAGES; underscores are normalised, Gone Route is missing.

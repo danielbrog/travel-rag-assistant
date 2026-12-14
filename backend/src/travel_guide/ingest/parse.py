@@ -24,9 +24,10 @@ from travel_guide.ingest.canada import (
     select_canadian,
 )
 from travel_guide.ingest.dump import iter_pages, newest_dump
-from travel_guide.ingest.models import Article, ListingType
+from travel_guide.ingest.models import Article
 from travel_guide.ingest.regions import normalize_title
 from travel_guide.ingest.wikitext import parse_article
+from travel_guide.vocabulary import ListingType
 
 
 def parse_dump(dump: Path) -> list[Article]:
