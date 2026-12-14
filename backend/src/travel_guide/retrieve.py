@@ -31,7 +31,7 @@ MAX_K = 20
 MAX_QUESTION_CHARS = 1000  # slice 7's input limit imports this; MiniLM reads ~254 tokens anyway
 MAX_REGION_CHARS = 100
 DEFAULT_RADIUS_KM = 50.0
-MAX_RADIUS_KM = 1000.0
+MAX_RADIUS_KM = 200.0  # about Toronto to London, Ontario
 EARTH_RADIUS_KM = 6371.0
 
 

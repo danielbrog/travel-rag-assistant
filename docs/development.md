@@ -128,7 +128,7 @@ uv run python -m travel_guide.retrieve "hiking trails" --near 52.873 -118.081 --
 ```
 
 - It prints each hit's similarity (1 is the same direction as the question), article › section, listing, province and distance, and the start of the text.
-- Filters: `--province` (any case or accents; pages with no province, such as national ones, stay in), `--region` (any name in a region path: region, city, park), `--type` (repeatable: see, do, buy, eat, drink, sleep, go, listing), `--near LAT LON` with `--radius-km` (default 50). `-k` is 1 to 20 (default 8).
+- Filters: `--province` (any case or accents; pages with no province, such as national ones, stay in), `--region` (any name in a region path: region, city, park), `--type` (repeatable: see, do, buy, eat, drink, sleep, go, listing), `--near LAT LON` with `--radius-km` (default 50, at most 200). `-k` is 1 to 20 (default 8).
 - `retrieve failed: RetrievalError: database not loaded` means run ingest's `embed` first; `another embedding model` means the database was loaded with a different model: reload it.
 - The question goes on the command line, so it lands in your shell history. The app itself never logs questions.
 
