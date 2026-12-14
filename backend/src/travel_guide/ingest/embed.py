@@ -17,10 +17,9 @@ from pathlib import Path
 
 import numpy as np
 import psycopg
-from psycopg.conninfo import conninfo_to_dict
 
 from travel_guide.config import get_settings
-from travel_guide.db.connection import connect
+from travel_guide.db.connection import connect, is_local
 from travel_guide.embeddings import DIMENSIONS, MAX_TOKENS, Embedder
 from travel_guide.ingest.chunk import (
     MIN_TEXT_TOKENS,
@@ -82,10 +81,6 @@ def format_dry_run(articles: list[Article], counter: TokenCounter) -> str:
     return "\n".join(lines)
 
 
-def _is_local(url: str) -> bool:
-    return conninfo_to_dict(url).get("host") in (None, "", "localhost", "127.0.0.1", "::1")
-
-
 def _positive(value: str) -> int:
     if (number := int(value)) < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
@@ -108,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print(format_dry_run(articles, embedder))
             return 0
-        print(f"database: {'local' if _is_local(settings.database_url) else 'remote'}")
+        print(f"database: {'local' if is_local(settings.database_url) else 'remote'}")
         with connect() as probe:  # fail now, not after embedding: reachable and migrated
             probe.execute("SELECT 1 FROM chunks LIMIT 0")
         chunks = [chunk_article(a, embedder) for a in articles]

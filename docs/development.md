@@ -132,6 +132,16 @@ uv run python -m travel_guide.retrieve "hiking trails" --near 52.873 -118.081 --
 - `retrieve failed: RetrievalError: database not loaded` means run ingest's `embed` first; `another embedding model` means the database was loaded with a different model: reload it.
 - The question goes on the command line, so it lands in your shell history. The app itself never logs questions.
 
+### Retrieval eval
+
+A fixed set of questions with the articles a good answer should draw on ([docs/eval/retrieval.md](eval/retrieval.md)). They live in `src/travel_guide/eval/questions.toml`. After editing them, or after any reload, check them against the loaded database:
+
+```powershell
+uv run python -m travel_guide.eval.check
+```
+
+It names the database (local or remote) and every problem (an unknown title or region, an evidence pattern an article never matches), and exits 1 if there are any.
+
 ## Settings and Neon
 
 Settings come from environment variables, listed in `backend/.env.example`. To change them locally, copy it to `backend/.env` (git-ignored). Locally you don't need any: the defaults point at the Docker database.

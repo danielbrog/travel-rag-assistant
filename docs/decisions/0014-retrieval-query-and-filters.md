@@ -21,6 +21,11 @@
 6. **Limits and errors.** k is 1 to 20 (default 8); a `near` radius is over 0 and at most 200 km (default 50), wide enough for any "near here" question; questions are at most `MAX_QUESTION_CHARS` = 1,000 characters (MiniLM reads about 254 tokens), and slice 7 imports this constant. Bad input raises `InvalidRequest` (slice 7 returns 422), an unusable database `RetrievalError` (503). Slice 7 catches `InvalidRequest` itself, not `ValueError`: pydantic's `ValidationError` is also a `ValueError`, and one raised by a bad stored row is a data fault, not the user's input. Both carry fixed messages that never contain the question, so they are safe to log ([0009](0009-session-history-and-privacy.md)). The question itself never reaches SQL; only its vector does.
 7. **No filter indexes** ([0010](0010-database-schema-and-migrations.md) left them to this slice). `articles` has 1,263 rows; listings are 62% of chunks, too many for a `listing_type` index to help; nothing can index the haversine expression. Measured times below.
 8. **Shared names** (`PROVINCES`, `fold`, `province_named`, `ListingType`) move to `travel_guide/vocabulary.py`, so the request path doesn't import from `ingest/`.
+9. **Evaluation** (slice 6b; method in [docs/eval/retrieval.md](../eval/retrieval.md)). A fixed question set in `travel_guide/eval/questions.toml`, scored against the loaded database:
+   - **Measurement, not a gate.** Nothing in CI runs it: it needs the full loaded database. One pre-set bar, R1 (80% of scored questions hit at 8), says whether retrieval is good enough for slice 7; what to fix after misses is decided from a written reading of each one, not from rules set in advance.
+   - **Article-level hits.** A hit is any chunk from an expected article (or its districts) in the top k. Chunk-level expectations would break on every re-chunk.
+   - **Expectations from the data first.** Written from the parsed articles before any run and checked against the database (`eval.check`); changed after a run only when the article doesn't cover the topic, with the change recorded.
+   - **Re-run after every reload**, since results depend on the loaded data and recipe.
 
 ## Alternatives considered
 
