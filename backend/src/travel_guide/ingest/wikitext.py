@@ -7,7 +7,6 @@ links keep their visible words, and list markers, comments, maps and file links 
 import math
 import re
 from collections.abc import Iterable
-from typing import get_args
 from urllib.parse import quote
 
 import mwparserfromhell as mw
@@ -24,10 +23,10 @@ from mwparserfromhell.nodes import (
 
 from travel_guide.ingest.canada import Selected
 from travel_guide.ingest.dump import Page
-from travel_guide.ingest.models import Article, Listing, ListingType, Section
+from travel_guide.ingest.models import Article, Listing, Section
+from travel_guide.vocabulary import LISTING_TYPES
 
 SOURCE_BASE = "https://en.wikivoyage.org/wiki/"
-LISTING_TYPES = set(get_args(ListingType))
 # Template redirects to {{Listing}} in the dump's Template namespace (2026-12-01), and
 # {{event}}, which takes the same fields.
 LISTING_ALIASES = {"learn": "listing", "vcard": "listing", "event": "listing"}

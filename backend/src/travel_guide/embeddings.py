@@ -7,6 +7,7 @@ snapshot test (tests/test_embeddings.py) catches a change (ADR 0013).
 """
 
 from collections.abc import Sequence
+from functools import lru_cache
 
 import numpy as np
 from fastembed import TextEmbedding
@@ -48,3 +49,14 @@ class Embedder:
     def token_spans(self, text: str) -> list[tuple[int, int]]:
         """Character (start, end) of each word piece in text, without [CLS] and [SEP]."""
         return list(self._counter.encode(text, add_special_tokens=False).offsets)
+
+
+@lru_cache
+def get_embedder() -> Embedder:
+    """The process-wide Embedder, built on first use: loading the model takes a few seconds."""
+    return Embedder()
+
+
+def vector_literal(vector: np.ndarray) -> str:
+    """pgvector's text form, '[0.1,-0.2,...]', for a %s::vector parameter."""
+    return "[" + ",".join(f"{x:.7g}" for x in vector) + "]"

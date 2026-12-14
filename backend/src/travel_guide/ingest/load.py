@@ -10,7 +10,7 @@ from collections.abc import Sequence
 import numpy as np
 import psycopg
 
-from travel_guide.embeddings import MODEL_NAME
+from travel_guide.embeddings import MODEL_NAME, vector_literal
 from travel_guide.ingest.chunk import CHUNKER_VERSION, Chunk
 from travel_guide.ingest.models import Article
 
@@ -67,7 +67,7 @@ def reload(
         )
         batch = []
         for row, vector in zip(rows, vectors, strict=True):
-            batch.append((*row, _vector_literal(vector)))
+            batch.append((*row, vector_literal(vector)))
             if len(batch) == BATCH:
                 cur.executemany(_INSERT_CHUNK, batch)
                 batch = []
@@ -78,7 +78,3 @@ def reload(
         cur.execute("SET LOCAL max_parallel_maintenance_workers = 0")
         cur.execute(f"CREATE INDEX {INDEX} ON chunks USING hnsw (embedding vector_cosine_ops)")
         cur.execute("ANALYZE articles, chunks")
-
-
-def _vector_literal(vector: np.ndarray) -> str:
-    return "[" + ",".join(f"{x:.7g}" for x in vector) + "]"

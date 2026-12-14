@@ -6,7 +6,6 @@ import pytest
 from travel_guide.ingest.dump import Page, iter_pages
 from travel_guide.ingest.regions import (
     MAX_DEPTH,
-    PROVINCES,
     RegionIndex,
     build_index,
     canada_wide_path,
@@ -16,6 +15,7 @@ from travel_guide.ingest.regions import (
     province_of,
     topic_places_of,
 )
+from travel_guide.vocabulary import PROVINCES
 
 FIXTURE = Path(__file__).parent / "fixtures" / "selection_sample.xml"
 

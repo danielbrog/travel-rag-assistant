@@ -8,44 +8,20 @@ their path is built from Canada, the province if known, and the title.
 """
 
 import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from travel_guide.ingest.dump import Page
+from travel_guide.vocabulary import PROVINCES, fold, province_named
 
 CANADA = "Canada"
-PROVINCES = (
-    "Alberta",
-    "British Columbia",
-    "Manitoba",
-    "New Brunswick",
-    "Newfoundland and Labrador",
-    "Northwest Territories",
-    "Nova Scotia",
-    "Nunavut",
-    "Ontario",
-    "Prince Edward Island",
-    "Quebec",
-    "Saskatchewan",
-    "Yukon",
-)
 MAX_REDIRECT_HOPS = 5
 MAX_DEPTH = 12
 
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _IS_PART_OF = re.compile(r"\{\{\s*ispartof\s*\|\s*(?:1\s*=\s*)?([^|}]+)", re.IGNORECASE)
 _TOPIC_PLACE = re.compile(r"\{\{\s*partoftopic\s*\|[^|}]*\|\s*([^|}]+)", re.IGNORECASE)
-
-
-def fold(text: str) -> str:
-    """Case- and accent-insensitive key: "Québec" and "quebec" both give "quebec"."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
-
-
-_PROVINCE_BY_KEY = {fold(name): name for name in PROVINCES}
-_PROVINCE_WORD = re.compile(r"\b(" + "|".join(map(re.escape, _PROVINCE_BY_KEY)) + r")\b")
+_PROVINCE_WORD = re.compile(r"\b(" + "|".join(re.escape(fold(p)) for p in PROVINCES) + r")\b")
 
 
 def normalize_title(title: str) -> str:
@@ -118,7 +94,7 @@ def province_of(region_path: list[str]) -> str | None:
     """The first element after Canada that is a province or territory; None for Canada itself,
     super-regions (Atlantic Canada, Prairies, Northern Canada) and national pages."""
     for title in region_path[1:]:
-        if (province := _PROVINCE_BY_KEY.get(fold(title))) is not None:
+        if (province := province_named(title)) is not None:
             return province
     return None
 
@@ -126,7 +102,7 @@ def province_of(region_path: list[str]) -> str | None:
 def province_in_title(title: str) -> str | None:
     """The province a title names, when it names exactly one: "Beer in Ontario" -> Ontario."""
     found = set(_PROVINCE_WORD.findall(fold(title)))
-    return _PROVINCE_BY_KEY[found.pop()] if len(found) == 1 else None
+    return province_named(found.pop()) if len(found) == 1 else None
 
 
 def canada_wide_path(title: str, province: str | None) -> list[str]:

@@ -11,7 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ListingType = Literal["see", "do", "buy", "eat", "drink", "sleep", "go", "listing"]
+from travel_guide.vocabulary import ListingType
+
 ArticleQuality = Literal["outline", "usable", "guide", "star"]
 
 

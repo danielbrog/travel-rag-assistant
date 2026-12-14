@@ -21,14 +21,13 @@ from travel_guide.config import get_settings
 from travel_guide.ingest.dump import MAIN_NAMESPACE, Page, iter_pages, newest_dump
 from travel_guide.ingest.regions import (
     CANADA,
-    PROVINCES,
     RegionIndex,
     canada_wide_path,
-    fold,
     normalize_title,
     province_in_title,
     province_of,
 )
+from travel_guide.vocabulary import PROVINCES, fold
 
 # Counts from the last dump checked by hand, shown next to new counts for comparison: articles
 # here, articles and listings in parse.py. Update all three together after checking a new dump.
