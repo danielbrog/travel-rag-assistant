@@ -33,9 +33,9 @@ id = "skiing"
 question = "Where should I go skiing in Canada?"
 group = "scored"
 category = "activity"
-expect_titles = ["Whistler", "Banff", "Mont-Tremblant", "Sun Peaks", "Big White", "Fernie", "North Vancouver", "Silver Star"]
+expect_titles = ["Whistler", "Banff", "Mont-Tremblant", "Sun Peaks", "Big White", "Fernie", "North Vancouver", "Village at Blue Mountain"]
 evidence = '\bski(s|ing|ers?)?\b'
-notes = "Resort towns with skiing sections, and North Vancouver's local mountains. Golden and Mount Baldy also qualify; chose the ones with the most skiing text."
+notes = "Resort towns with skiing sections, North Vancouver's local mountains and Ontario's Blue Mountain (Daniel's review). Many more qualify; a broad question."
 
 [[question]]
 id = "wine-tasting"
@@ -82,18 +82,18 @@ id = "banff-hostels"
 question = "Cheap hostels in Banff?"
 group = "scored"
 category = "practical"
-expect_titles = ["Banff", "Banff National Park"]
+expect_titles = ["Banff", "Banff National Park", "Lake Louise"]
 evidence = '\bhostels?\b'
-notes = "Town hostels in Banff; wilderness hostels in the park article."
+notes = "Town hostels in Banff; wilderness hostels in the park article; HI-Lake Louise, in the same park about 55 km away (Daniel's review)."
 
 [[question]]
 id = "without-a-car"
 question = "How do I get around Canada without a car?"
 group = "scored"
 category = "practical"
-expect_titles = ["Canada without a car", "Rail travel in Canada"]
+expect_titles = ["Canada without a car", "Rail travel in Canada", "Across Canada by train"]
 evidence = '\b(bus|buses|train|trains)\b'
-notes = "The topic article is the answer; rail travel covers the main alternative."
+notes = "The topic article is the answer; rail travel and the cross-country train itinerary cover the main alternative (Daniel's review)."
 
 [[question]]
 id = "driving-rules"
@@ -129,9 +129,9 @@ id = "tofino-surfing"
 question = "is surfing in tofino worth it"
 group = "scored"
 category = "informal"
-expect_titles = ["Tofino", "Ucluelet", "Pacific Rim National Park Reserve"]
+expect_titles = ["Tofino", "Ucluelet", "Pacific Rim National Park Reserve", "Central Vancouver Island", "Vancouver Island"]
 evidence = '\bsurf(s|ing|ers?)?\b'
-notes = "Tofino and its neighbours on the same coast."
+notes = "Tofino and its neighbours on the same coast, and the two region pages that describe surfing at Tofino (Daniel's review)."
 
 # --- Named places ---
 
@@ -140,20 +140,20 @@ id = "butchart-gardens"
 question = "Is Butchart Gardens worth a visit?"
 group = "scored"
 category = "named"
-expect_titles = ["Victoria (British Columbia)", "Sidney (British Columbia)"]
+expect_titles = ["Victoria (British Columbia)", "Sidney (British Columbia)", "South Vancouver Island"]
 expect_listing = "Butchart"
 evidence = "Butchart"
-notes = "The listing is in Victoria; Sidney is the nearest town and mentions the bus there."
+notes = "The listing is in Victoria; Sidney is the nearest town and mentions the bus there. Added after Daniel's review: South Vancouver Island."
 
 [[question]]
 id = "royal-tyrrell"
 question = "Tell me about the Royal Tyrrell Museum"
 group = "scored"
 category = "named"
-expect_titles = ["Drumheller", "Palaeontology in Canada"]
+expect_titles = ["Drumheller", "Palaeontology in Canada", "Southern Alberta", "Alberta"]
 expect_listing = "Tyrrell"
-evidence = "Tyrrell"
-notes = "Listed in Drumheller and in the palaeontology topic."
+evidence = "Tyrr?ell"  # the Alberta page spells it "Tyrell"
+notes = "Listed in Drumheller and in the palaeontology topic. Added after Daniel's review: Southern Alberta, Alberta."
 
 [[question]]
 id = "schwartzs-deli"
@@ -170,10 +170,10 @@ id = "signal-hill"
 question = "How do I get up to Signal Hill?"
 group = "scored"
 category = "named"
-expect_titles = ["St. John's", "Eastern Newfoundland"]
+expect_titles = ["St. John's", "Eastern Newfoundland", "Newfoundland and Labrador"]
 expect_listing = "^Signal Hill$"
 evidence = "Signal Hill"
-notes = "St. John's. Trap: Calgary/Southwest has a Signal Hill Centre mall."
+notes = "St. John's. Trap: Calgary/Southwest has a Signal Hill Centre mall. Added after Daniel's review: Newfoundland and Labrador."
 
 [[question]]
 id = "hopewell-rocks"
@@ -210,10 +210,10 @@ id = "halifax-citadel"
 question = "Is the Citadel in Halifax worth seeing?"
 group = "scored"
 category = "named"
-expect_titles = ["Halifax"]
+expect_titles = ["Halifax", "Halifax Region", "Nova Scotia"]
 expect_listing = "Halifax Citadel"
 evidence = "Citadel"
-notes = "Trap: Quebec City also has a Citadel, and Edmonton a Citadel Theatre."
+notes = "Trap: Quebec City also has a Citadel, and Edmonton a Citadel Theatre. Added after Daniel's review: Halifax Region, Nova Scotia."
 
 # --- Places ---
 
@@ -222,9 +222,9 @@ id = "gros-morne"
 question = "What should I do in Gros Morne?"
 group = "scored"
 category = "place"
-expect_titles = ["Gros Morne National Park"]
+expect_titles = ["Gros Morne National Park", "Western Newfoundland", "Newfoundland and Labrador"]
 evidence = '\bhik(e|es|ing)\b|tablelands|western brook'
-notes = "The park article."
+notes = "The park article. Added after Daniel's review: Western Newfoundland, Newfoundland and Labrador."
 
 [[question]]
 id = "quebec-city-kids"
@@ -240,9 +240,9 @@ id = "kluane"
 question = "Is Kluane worth the drive from Whitehorse?"
 group = "scored"
 category = "place"
-expect_titles = ["Kluane National Park", "Haines Junction"]
+expect_titles = ["Kluane National Park", "Haines Junction", "Whitehorse", "Yukon"]
 evidence = "Kluane"
-notes = "The park and its gateway town."
+notes = "The park and its gateway town. Added after Daniel's review: Whitehorse, Yukon."
 
 # --- Provinces ---
 
@@ -251,18 +251,18 @@ id = "newfoundland-road-trip"
 question = "Planning a road trip around Newfoundland, what's the route?"
 group = "scored"
 category = "province"
-expect_titles = ["Newfoundland and Labrador", "Trans-Canada Highway", "Bonavista Peninsula", "Great Northern Peninsula", "Gros Morne National Park"]
+expect_titles = ["Newfoundland and Labrador", "Trans-Canada Highway", "Bonavista Peninsula", "Great Northern Peninsula", "Gros Morne National Park", "Western Newfoundland", "Eastern Newfoundland"]
 evidence = '\b(drive|driving|highway|road trip)\b'
-notes = "The province page, the highway itinerary (Port aux Basques to St. John's), and the main stops off it."
+notes = "The province page, the highway itinerary (Port aux Basques to St. John's), and the main stops off it. Added after Daniel's review: Western Newfoundland, Eastern Newfoundland."
 
 [[question]]
 id = "saskatchewan"
 question = "What is there to do in Saskatchewan?"
 group = "scored"
 category = "province"
-expect_titles = ["Saskatchewan", "Saskatoon", "Regina", "Grasslands National Park", "Prince Albert National Park"]
+expect_titles = ["Saskatchewan", "Saskatoon", "Regina", "Grasslands National Park", "Prince Albert National Park", "Northern Saskatchewan", "Cypress Hills Interprovincial Park"]
 evidence = '\bSaskatchewan\b'
-notes = "The province page, its two cities and two national parks. Too broad for a topic word: the evidence only confirms each page is about Saskatchewan."
+notes = "The province page, its two cities and two national parks. Too broad for a topic word: the evidence only confirms each page is about Saskatchewan. Added after Daniel's review: Northern Saskatchewan, Cypress Hills Interprovincial Park."
 
 # --- Canada-wide ---
 
@@ -271,9 +271,9 @@ id = "train-across-canada"
 question = "Can I take a train all the way across Canada?"
 group = "scored"
 category = "national"
-expect_titles = ["Across Canada by train", "Rail travel in Canada", "Rocky Mountaineer", "Canada without a car"]
+expect_titles = ["Across Canada by train", "Rail travel in Canada", "Rocky Mountaineer", "Canada without a car", "Vancouver", "Jasper"]
 evidence = '\b(train|trains|rail)\b'
-notes = "The itinerary and the rail topics."
+notes = "The itinerary and the rail topics. Added after Daniel's review: Vancouver, Jasper."
 
 # --- With filters ---
 
@@ -283,9 +283,9 @@ question = "maritime history museums"
 group = "scored"
 category = "filtered"
 province = "Nova Scotia"
-expect_titles = ["Halifax", "Lunenburg", "Pictou", "Yarmouth (Nova Scotia)"]
+expect_titles = ["Halifax", "Lunenburg", "Pictou", "Yarmouth (Nova Scotia)", "Halifax Region"]
 evidence = "maritime museum|marine museum|fisheries museum|museum of the atlantic"
-notes = "Province filter; pages with no province (Canada, Windsor-Quebec corridor) also pass it."
+notes = "Province filter; pages with no province (Canada, Windsor-Quebec corridor) also pass it. Added after Daniel's review: Halifax Region."
 
 [[question]]
 id = "toronto-dim-sum"
@@ -294,9 +294,9 @@ group = "scored"
 category = "filtered"
 region = "Toronto"
 listing_types = ["eat"]
-expect_titles = ["Toronto/Kensington-Chinatown", "Toronto/North York"]
+expect_titles = ["Toronto/Kensington-Chinatown", "Toronto/North York", "Toronto/Yorkville and the Annex", "Toronto/Harbourfront"]
 evidence = "dim sum"
-notes = "Region and listing-type filters. Any Toronto eat listing passes the filter, so only the two districts with dim sum count."
+notes = "Region and listing-type filters. Any Toronto eat listing passes the filter, so only the two districts with dim sum count. Added after Daniel's review: Toronto/Yorkville and the Annex, Toronto/Harbourfront."
 
 [[question]]
 id = "near-banff-hikes"
@@ -325,9 +325,9 @@ id = "cabot-trail"
 question = "Driving the Cabot Trail"
 group = "regression"
 category = "regression"
-expect_titles = ["Cape Breton Island", "Cape Breton Highlands National Park", "Chéticamp", "Ingonish", "Baddeck", "Pleasant Bay"]
+expect_titles = ["Cape Breton Island", "Cape Breton Highlands National Park", "Chéticamp", "Ingonish", "Baddeck", "Pleasant Bay", "Nova Scotia", "Canadian national parks"]
 evidence = "Cabot Trail"
-notes = "Slice 4: came back as 'Trail Taxi' listings."
+notes = "Slice 4: came back as 'Trail Taxi' listings. Added after Daniel's review: Nova Scotia, Canadian national parks."
 
 [[question]]
 id = "toronto-rain"
@@ -343,18 +343,18 @@ id = "yukon-northern-lights"
 question = "Where can I see the northern lights in Yukon?"
 group = "regression"
 category = "regression"
-expect_titles = ["Yukon", "Whitehorse", "Dawson City"]
+expect_titles = ["Yukon", "Whitehorse", "Dawson City", "Tombstone Territorial Park"]
 evidence = "aurora|northern lights"
-notes = "Slice 4: came back as Fort McMurray (Northern Lights Regional Health Centre)."
+notes = "Slice 4: came back as Fort McMurray (Northern Lights Regional Health Centre). Added after Daniel's review: Tombstone Territorial Park."
 
 [[question]]
 id = "jasper-hikes"
 question = "Best hikes in Jasper"
 group = "regression"
 category = "regression"
-expect_titles = ["Jasper", "Jasper National Park"]
+expect_titles = ["Jasper", "Jasper National Park", "Hiking in the Canadian Rockies", "Columbia Icefield"]
 evidence = '\bhik(e|es|ing)\b'
-notes = "Slice 4: came back as generic prose."
+notes = "Slice 4: came back as generic prose. Added after Daniel's review: Hiking in the Canadian Rockies, Columbia Icefield."
 
 # --- Out of scope: not Canada ---
 
