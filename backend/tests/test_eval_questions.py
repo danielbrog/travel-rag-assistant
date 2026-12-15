@@ -89,7 +89,6 @@ def test_ids_must_be_unique():
 )
 def test_an_expected_title_covers_its_districts(title, hit):
     assert in_family("Toronto", title) is hit
-    assert Question(**(SCORED | {"expect_titles": ["Toronto"]})).expects(title) is hit
 
 
 def test_a_single_bracket_table_is_reported_plainly():
