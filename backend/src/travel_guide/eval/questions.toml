@@ -1,0 +1,380 @@
+# Retrieval eval questions (docs/eval/retrieval.md). Expectations were written from the parsed
+# articles before any retrieval run. A question is a hit when a chunk from one of expect_titles
+# (or a district of it, "Toronto/...") is in the top 8. Ids are stable: slice 9 reuses them.
+#
+# group:   scored (counts toward R1), regression (slice 4's weak questions, reported apart),
+#          out_of_scope (not Canada: no expectations, top similarity only)
+# evidence: regex (case ignored) each expected article must contain; eval.check verifies it.
+#           Use word boundaries (\b) in a literal string ('...') so "ski" doesn't match "skill"
+# expect_listing: regex on the listing name of the named place, when there is one
+
+# --- Activities ---
+
+[[question]]
+id = "polar-bears"
+question = "Where can I see polar bears?"
+group = "scored"
+category = "activity"
+expect_titles = ["Churchill", "Wapusk National Park", "Cochrane (Ontario)", "Ukkusiksalik National Park", "Sirmilik National Park", "Torngat Mountains National Park"]
+evidence = "polar bears?"
+notes = "Places where bears are the draw or live in the park. Not the Polar Bear Express train pages (name only) or pages that only warn about bears."
+
+[[question]]
+id = "hot-springs"
+question = "Where can I soak in natural hot springs?"
+group = "scored"
+category = "activity"
+expect_titles = ["Harrison Hot Springs", "Ainsworth Hot Springs-Balfour", "Radium Hot Springs", "Kootenay National Park", "Fairmont Hot Springs", "Nakusp", "Pemberton (British Columbia)", "Banff"]
+evidence = "hot springs?"
+notes = "The towns and park built around a spring, Pemberton (three backcountry springs) and Banff (Upper Hot Springs)."
+
+[[question]]
+id = "skiing"
+question = "Where should I go skiing in Canada?"
+group = "scored"
+category = "activity"
+expect_titles = ["Whistler", "Banff", "Mont-Tremblant", "Sun Peaks", "Big White", "Fernie", "North Vancouver", "Village at Blue Mountain"]
+evidence = '\bski(s|ing|ers?)?\b'
+notes = "Resort towns with skiing sections, North Vancouver's local mountains and Ontario's Blue Mountain (Daniel's review). Many more qualify; a broad question."
+
+[[question]]
+id = "wine-tasting"
+question = "Planning a weekend of wine tasting, where should I go?"
+group = "scored"
+category = "activity"
+expect_titles = ["Wine regions of Ontario", "Niagara-on-the-Lake", "Lincoln (Ontario)", "Prince Edward County", "Okanagan", "Kelowna", "Penticton", "Oliver"]
+evidence = '\bwiner(y|ies)\b|\bwine tasting\b'
+notes = "Ontario's wine topic, Niagara's two wine towns and Prince Edward County; the Okanagan and its three main wine towns."
+
+[[question]]
+id = "dinosaurs"
+question = "Where can my kids see real dinosaur fossils?"
+group = "scored"
+category = "activity"
+expect_titles = ["Drumheller", "Dinosaur Provincial Park", "Tumbler Ridge", "Palaeontology in Canada", "Grande Prairie"]
+evidence = "dinosaur"
+notes = "Museums and fossil sites. The Alberta province page mentions dinosaurs often but only in passing."
+
+# --- Seasons ---
+
+[[question]]
+id = "fall-colours-ontario"
+question = "When and where can I see the fall colours in Ontario?"
+group = "scored"
+category = "season"
+expect_titles = ["Algonquin Provincial Park", "Haliburton Highlands", "Central Ontario", "Lake Superior Provincial Park", "Grey County"]
+evidence = "fall colou?rs?|autumn colou?rs?|fall foliage"
+notes = "Few articles say it, each once or twice: a hard question for similarity search. No province filter, on purpose."
+
+[[question]]
+id = "winter-festivals"
+question = "Any good winter festivals worth travelling for?"
+group = "scored"
+category = "season"
+expect_titles = ["Quebec City", "Winnipeg", "Ottawa", "Quebec"]
+evidence = "winter carnival|carnaval|winterlude|festival du voyageur"
+notes = "Quebec Winter Carnival, Festival du Voyageur, Winterlude, and the Quebec province page's events list."
+
+# --- Practical ---
+
+[[question]]
+id = "banff-hostels"
+question = "Cheap hostels in Banff?"
+group = "scored"
+category = "practical"
+expect_titles = ["Banff", "Banff National Park", "Lake Louise"]
+evidence = '\bhostels?\b'
+notes = "Town hostels in Banff; wilderness hostels in the park article; HI-Lake Louise, in the same park about 55 km away (Daniel's review)."
+
+[[question]]
+id = "without-a-car"
+question = "How do I get around Canada without a car?"
+group = "scored"
+category = "practical"
+expect_titles = ["Canada without a car", "Rail travel in Canada", "Across Canada by train"]
+evidence = '\b(bus|buses|train|trains)\b'
+notes = "The topic article is the answer; rail travel and the cross-country train itinerary cover the main alternative (Daniel's review)."
+
+[[question]]
+id = "driving-rules"
+question = "What are the rules for driving in Canada as a tourist?"
+group = "scored"
+category = "practical"
+expect_titles = ["Driving in Canada"]
+evidence = '\blicen[cs]e\b|speed limit'
+notes = "One topic article covers it."
+
+# --- Informal phrasing ---
+
+[[question]]
+id = "granville-cheap-eats"
+question = "cheap eats near granville island"
+group = "scored"
+category = "informal"
+expect_titles = ["Vancouver/Kitsilano-Granville Island"]
+evidence = "granville"
+notes = "District only (Daniel, 2026-12-14): someone wanting all of Vancouver can ask for it."
+
+[[question]]
+id = "best-poutine"
+question = "wheres the best poutine?? lol"
+group = "scored"
+category = "informal"
+expect_titles = ["Montreal", "Quebec", "Quebec City", "Rouyn-Noranda"]
+evidence = "poutine"
+notes = "Montreal covers its districts (La Banquise is in Montreal/Plateau). Rouyn-Noranda has a whole Eat > Poutine section."
+
+[[question]]
+id = "tofino-surfing"
+question = "is surfing in tofino worth it"
+group = "scored"
+category = "informal"
+expect_titles = ["Tofino", "Ucluelet", "Pacific Rim National Park Reserve", "Central Vancouver Island", "Vancouver Island"]
+evidence = '\bsurf(s|ing|ers?)?\b'
+notes = "Tofino and its neighbours on the same coast, and the two region pages that describe surfing at Tofino (Daniel's review)."
+
+# --- Named places ---
+
+[[question]]
+id = "butchart-gardens"
+question = "Is Butchart Gardens worth a visit?"
+group = "scored"
+category = "named"
+expect_titles = ["Victoria (British Columbia)", "Sidney (British Columbia)", "South Vancouver Island"]
+expect_listing = "Butchart"
+evidence = "Butchart"
+notes = "The listing is in Victoria; Sidney is the nearest town and mentions the bus there. Added after Daniel's review: South Vancouver Island."
+
+[[question]]
+id = "royal-tyrrell"
+question = "Tell me about the Royal Tyrrell Museum"
+group = "scored"
+category = "named"
+expect_titles = ["Drumheller", "Palaeontology in Canada", "Southern Alberta", "Alberta"]
+expect_listing = "Tyrrell"
+evidence = "Tyrr?ell"  # the Alberta page spells it "Tyrell"
+notes = "Listed in Drumheller and in the palaeontology topic. Added after Daniel's review: Southern Alberta, Alberta."
+
+[[question]]
+id = "schwartzs-deli"
+question = "Do I need to line up for Schwartz's smoked meat?"
+group = "scored"
+category = "named"
+expect_titles = ["Montreal"]
+expect_listing = "Schwartz"
+evidence = "Schwartz"
+notes = "Listing in Montreal/Plateau (a Montreal district); the Montreal page mentions it under specialties."
+
+[[question]]
+id = "signal-hill"
+question = "How do I get up to Signal Hill?"
+group = "scored"
+category = "named"
+expect_titles = ["St. John's", "Eastern Newfoundland", "Newfoundland and Labrador"]
+expect_listing = "^Signal Hill$"
+evidence = "Signal Hill"
+notes = "St. John's. Trap: Calgary/Southwest has a Signal Hill Centre mall. Added after Daniel's review: Newfoundland and Labrador."
+
+[[question]]
+id = "hopewell-rocks"
+question = "When is the best time to see the Hopewell Rocks?"
+group = "scored"
+category = "named"
+expect_titles = ["Moncton", "Southeastern New Brunswick", "New Brunswick"]
+expect_listing = "Hopewell Rocks"
+evidence = "Hopewell Rocks"
+notes = "Only one mention per article: the listing in Moncton's Nearby section, and one line in each region page."
+
+[[question]]
+id = "fisheries-museum"
+question = "What's at the Fisheries Museum of the Atlantic?"
+group = "scored"
+category = "named"
+expect_titles = ["Lunenburg"]
+expect_listing = "Fisheries Museum of the Atlantic"
+evidence = "Fisheries Museum"
+notes = "One listing in Lunenburg."
+
+[[question]]
+id = "wild-pacific-trail"
+question = "How long is the Wild Pacific Trail?"
+group = "scored"
+category = "named"
+expect_titles = ["Ucluelet"]
+expect_listing = "Wild Pacific Trail"
+evidence = "Wild Pacific Trail"
+notes = "Ucluelet's See and Do listings."
+
+[[question]]
+id = "halifax-citadel"
+question = "Is the Citadel in Halifax worth seeing?"
+group = "scored"
+category = "named"
+expect_titles = ["Halifax", "Halifax Region", "Nova Scotia"]
+expect_listing = "Halifax Citadel"
+evidence = "Citadel"
+notes = "Trap: Quebec City also has a Citadel, and Edmonton a Citadel Theatre. Added after Daniel's review: Halifax Region, Nova Scotia."
+
+# --- Places ---
+
+[[question]]
+id = "gros-morne"
+question = "What should I do in Gros Morne?"
+group = "scored"
+category = "place"
+expect_titles = ["Gros Morne National Park", "Western Newfoundland", "Newfoundland and Labrador"]
+evidence = '\bhik(e|es|ing)\b|tablelands|western brook'
+notes = "The park article. Added after Daniel's review: Western Newfoundland, Newfoundland and Labrador."
+
+[[question]]
+id = "quebec-city-kids"
+question = "Things to do in Quebec City with kids"
+group = "scored"
+category = "place"
+expect_titles = ["Quebec City"]
+evidence = '\b(kids|children|family|families)\b'
+notes = "The city article; family mentions are spread over its sections."
+
+[[question]]
+id = "kluane"
+question = "Is Kluane worth the drive from Whitehorse?"
+group = "scored"
+category = "place"
+expect_titles = ["Kluane National Park", "Haines Junction", "Whitehorse", "Yukon"]
+evidence = "Kluane"
+notes = "The park and its gateway town. Added after Daniel's review: Whitehorse, Yukon."
+
+# --- Provinces ---
+
+[[question]]
+id = "newfoundland-road-trip"
+question = "Planning a road trip around Newfoundland, what's the route?"
+group = "scored"
+category = "province"
+expect_titles = ["Newfoundland and Labrador", "Trans-Canada Highway", "Bonavista Peninsula", "Great Northern Peninsula", "Gros Morne National Park", "Western Newfoundland", "Eastern Newfoundland"]
+evidence = '\b(drive|driving|highway|road trip)\b'
+notes = "The province page, the highway itinerary (Port aux Basques to St. John's), and the main stops off it. Added after Daniel's review: Western Newfoundland, Eastern Newfoundland."
+
+[[question]]
+id = "saskatchewan"
+question = "What is there to do in Saskatchewan?"
+group = "scored"
+category = "province"
+expect_titles = ["Saskatchewan", "Saskatoon", "Regina", "Grasslands National Park", "Prince Albert National Park", "Northern Saskatchewan", "Cypress Hills Interprovincial Park"]
+evidence = '\bSaskatchewan\b'
+notes = "The province page, its two cities and two national parks. Too broad for a topic word: the evidence only confirms each page is about Saskatchewan. Added after Daniel's review: Northern Saskatchewan, Cypress Hills Interprovincial Park."
+
+# --- Canada-wide ---
+
+[[question]]
+id = "train-across-canada"
+question = "Can I take a train all the way across Canada?"
+group = "scored"
+category = "national"
+expect_titles = ["Across Canada by train", "Rail travel in Canada", "Rocky Mountaineer", "Canada without a car", "Vancouver", "Jasper"]
+evidence = '\b(train|trains|rail)\b'
+notes = "The itinerary and the rail topics. Added after Daniel's review: Vancouver, Jasper."
+
+# --- With filters ---
+
+[[question]]
+id = "nova-scotia-maritime-museums"
+question = "maritime history museums"
+group = "scored"
+category = "filtered"
+province = "Nova Scotia"
+expect_titles = ["Halifax", "Lunenburg", "Pictou", "Yarmouth (Nova Scotia)", "Halifax Region"]
+evidence = "maritime museum|marine museum|fisheries museum|museum of the atlantic"
+notes = "Province filter; pages with no province (Canada, Windsor-Quebec corridor) also pass it. Added after Daniel's review: Halifax Region."
+
+[[question]]
+id = "toronto-dim-sum"
+question = "good dim sum"
+group = "scored"
+category = "filtered"
+region = "Toronto"
+listing_types = ["eat"]
+expect_titles = ["Toronto/Kensington-Chinatown", "Toronto/North York", "Toronto/Yorkville and the Annex", "Toronto/Harbourfront"]
+evidence = "dim sum"
+notes = "Region and listing-type filters. Any Toronto eat listing passes the filter, so only the two districts with dim sum count. Added after Daniel's review: Toronto/Yorkville and the Annex, Toronto/Harbourfront."
+
+[[question]]
+id = "near-banff-hikes"
+question = "good day hikes"
+group = "scored"
+category = "near"
+near = { lat = 51.178, lon = -115.571, radius_km = 25 }
+expect_titles = ["Banff", "Banff National Park", "Canmore"]
+evidence = '\bhik(e|es|ing)\b'
+notes = "Within 25 km of Banff town."
+
+[[question]]
+id = "near-niagara-wineries"
+question = "wineries to visit"
+group = "scored"
+category = "near"
+near = { lat = 43.255, lon = -79.072, radius_km = 20 }
+expect_titles = ["Niagara-on-the-Lake", "Wine regions of Ontario", "Niagara Falls (Ontario)", "St. Catharines"]
+evidence = '\bwiner(y|ies)\b'
+notes = "Within 20 km of Niagara-on-the-Lake."
+
+# --- Regression: slice 4's weak hand-run questions, outside R1 ---
+
+[[question]]
+id = "cabot-trail"
+question = "Driving the Cabot Trail"
+group = "regression"
+category = "regression"
+expect_titles = ["Cape Breton Island", "Cape Breton Highlands National Park", "Chéticamp", "Ingonish", "Baddeck", "Pleasant Bay", "Nova Scotia", "Canadian national parks"]
+evidence = "Cabot Trail"
+notes = "Slice 4: came back as 'Trail Taxi' listings. Added after Daniel's review: Nova Scotia, Canadian national parks."
+
+[[question]]
+id = "toronto-rain"
+question = "What to do in Toronto when it rains"
+group = "regression"
+category = "regression"
+expect_titles = ["Toronto"]
+evidence = '\b(museums?|galler(y|ies)|aquarium)\b'
+notes = "Slice 4: came back as weather sections. Toronto covers its districts, where the museums are."
+
+[[question]]
+id = "yukon-northern-lights"
+question = "Where can I see the northern lights in Yukon?"
+group = "regression"
+category = "regression"
+expect_titles = ["Yukon", "Whitehorse", "Dawson City", "Tombstone Territorial Park"]
+evidence = "aurora|northern lights"
+notes = "Slice 4: came back as Fort McMurray (Northern Lights Regional Health Centre). Added after Daniel's review: Tombstone Territorial Park."
+
+[[question]]
+id = "jasper-hikes"
+question = "Best hikes in Jasper"
+group = "regression"
+category = "regression"
+expect_titles = ["Jasper", "Jasper National Park", "Hiking in the Canadian Rockies", "Columbia Icefield"]
+evidence = '\bhik(e|es|ing)\b'
+notes = "Slice 4: came back as generic prose. Added after Daniel's review: Hiking in the Canadian Rockies, Columbia Icefield."
+
+# --- Out of scope: not Canada ---
+
+[[question]]
+id = "out-new-york"
+question = "What are the best things to do in New York City?"
+group = "out_of_scope"
+category = "out-of-scope"
+notes = "United States."
+
+[[question]]
+id = "out-london-pubs"
+question = "Best pubs in London, England?"
+group = "out_of_scope"
+category = "out-of-scope"
+notes = "England. Trap: London, Ontario."
+
+[[question]]
+id = "out-alaska-denali"
+question = "Can I drive to Denali in Alaska?"
+group = "out_of_scope"
+category = "out-of-scope"
+notes = "Alaska borders Yukon; may pull Yukon highway chunks."

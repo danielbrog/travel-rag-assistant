@@ -1,0 +1,55 @@
+# Retrieval eval
+
+How well does retrieval find the right parts of the guide? The eval answers that with a fixed set of questions, each with the articles a good answer should draw on, run against the loaded database. It measures; it doesn't block anything. The decisions behind it are in [ADR 0014](../decisions/0014-retrieval-query-and-filters.md) (Evaluation).
+
+## The questions
+
+`backend/src/travel_guide/eval/questions.toml` (`test_eval_questions.py` pins these counts; `eval.check` prints them):
+
+| Group | Count | Counts toward R1 |
+|---|---|---|
+| scored | 31 | yes |
+| regression | 4 | no: slice 4's weak hand-run questions (Cabot Trail, Toronto in the rain, Yukon northern lights, Jasper hikes), kept to see whether later changes fix them |
+| out of scope | 3 | no: not Canada (New York, London in England, Alaska). No expectations; the run shows only how similar their best chunk is, compared with real questions |
+
+The scored questions cover activities, seasons, practical questions, informal phrasing, named places (8), places, provinces, Canada-wide topics, filtered questions (province, region, listing type) and "near" questions.
+
+Each question has:
+
+- `question`: in a user's own words, not copied from an article; copied wording makes the test too easy.
+- `expect_titles`: the articles a good answer should draw on, at most 8 (the chunks the app sends). Narrow questions list 1 to 3; broad ones list every article that really covers the topic, not a passing mention. "Toronto" also matches its districts ("Toronto/Yonge-Dundas").
+- `evidence`: a pattern (case ignored, whole words with `\b`) each expected article must contain, so an expectation can't name an article that never mentions the topic.
+- `expect_listing` (named places): a pattern for the listing of the place itself.
+- filters, when the question has them, and `notes` on why these articles and not others.
+- `id`: stable. Slice 9 reuses the file and adds its own fields.
+
+## How expectations are written
+
+From the parsed articles (`data/processed/articles.jsonl`), **before any retrieval run**:
+
+1. Write the question first, in a user's words.
+2. Find every article that mentions the topic, and where (which sections, which listings).
+3. Pick at most 8 by reading why each mentions it: the places a good answer would cite. Leave out pages that only use the word (the "Polar Bear Express" train), only warn about it, or are too broad to be *the* answer (the Canada page).
+4. Write the evidence pattern and the notes.
+5. `python -m travel_guide.eval.check` confirms every title, region, listing and evidence pattern against the database, and that each expected article can pass the question's own filters.
+
+After a run, an expectation may change only if the article turns out not to cover the topic. The baseline doc lists every such change with its reason.
+
+## Scoring
+
+A question is a **hit at k** when at least one of its top k chunks comes from an expected article. Each question runs once with k = 20; hit@1, hit@3 and hit@8 are read from its first 1, 3 and 8 places, and the rank of the first expected chunk gives MRR (the average of 1 / rank). The app sends 8 chunks to Claude, so 8 is the one that matters.
+
+For unfiltered questions the top 8 of a k = 20 run are the same as a k = 8 run. For filtered ones the exact fallback depends on k, so their top 8 can rarely differ slightly.
+
+**R1, set before the first run (Daniel, 2026-12-14):** if at least 80% of the scored questions (25 of 31) are a hit at 8, retrieval is good enough to build the answer endpoint on (slice 7). The bar may be raised later. Whatever the result, every miss gets a one-line cause in the baseline doc (ranked too low, name not found, activity not found, bad expectation), and what to fix next is decided from that reading.
+
+## Running it
+
+From `backend/`, against the loaded local database:
+
+```powershell
+$env:DATABASE_URL = "postgresql://travel@127.0.0.1:5432/travel"
+uv run python -m travel_guide.eval.check
+```
+
+`check` prints which database it read (local or remote), the ingest recipe and the counts, then every problem with the questions, and exits 1 if there are any. The scoring run (`travel_guide.eval.retrieval`) and the baseline results (`retrieval-baseline.md`) come in the next slice. Re-run the eval after any reload of the database.

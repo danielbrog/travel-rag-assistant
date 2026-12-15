@@ -1,6 +1,7 @@
 from typing import Any
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 from travel_guide.config import get_settings
 
@@ -15,3 +16,8 @@ def connect(url: str | None = None, **kwargs: Any) -> psycopg.Connection:
     """
     options = {"prepare_threshold": None, "connect_timeout": 10} | kwargs
     return psycopg.connect(url or get_settings().database_url, **options)
+
+
+def is_local(url: str) -> bool:
+    """Whether url names this machine (a loopback host or a Unix socket), for "local"/"remote"."""
+    return conninfo_to_dict(url).get("host") in (None, "", "localhost", "127.0.0.1", "::1")
