@@ -33,7 +33,11 @@ From the parsed articles (`data/processed/articles.jsonl`), **before any retriev
 4. Write the evidence pattern and the notes.
 5. `python -m travel_guide.eval.check` confirms every title, region, listing and evidence pattern against the database, and that each expected article can pass the question's own filters.
 
-After a run, an expectation may change only if the article turns out not to cover the topic. The baseline doc lists every such change with its reason.
+**After a run** (Daniel, 2026-12-15), through the review file's `changed_titles`:
+
+- **Add** a retrieved-only article only after reading it, and only if it covers the topic at the same bar as the original expectations: not a passing mention, a negation ("there are no polar bears here") or a name-only use. Its text must match the evidence pattern.
+- **Remove** an article only if it turns out not to cover the topic, never because retrieval missed it; or to make room under the cap of 8 for a better one (a swap), which is recorded as a swap.
+- Every change is recorded with its reason in the question's notes and in the baseline doc, and both scores (before and after the changes) are reported. Expectations are never generated from retrieval results.
 
 ## Scoring
 
@@ -72,4 +76,4 @@ Without `--output` the report goes to the console; with it, Python writes it as 
 
 Then the summaries for the scored and regression groups, the R1 line, the out-of-scope questions' top similarity beside the scored questions' spread, and the median and slowest time. Times are from this machine, not the deployed app. The run exits 0 whatever the scores; it exits 1 only when the check fails, the database errors, or the review or report file can't be written (fix it and run again: a run takes seconds).
 
-It also writes a **review file** (default `data/processed/eval-review.toml`, outside git; `--review PATH` to change it): for each question its expected titles, `added_titles`, `not_found_titles` and an empty `changed_titles`. To change the expected articles, put `"+Title"` (add) or `"-Title"` (remove) in `changed_titles`; Claude applies them to `questions.toml` and the next run scores the new lists. The first runs and their results go in `retrieval-baseline.md` (the next slice). Re-run the eval after any reload of the database.
+It also writes a **review file** (default `data/processed/eval-review.toml`, outside git; `--review PATH` to change it): for each question its expected titles, `added_titles`, `not_found_titles` and an empty `changed_titles`. To change the expected articles, put `"+Title"` (add) or `"-Title"` (remove) in `changed_titles`; Claude applies them to `questions.toml` and the next run scores the new lists. The first runs and their results are in [retrieval-baseline.md](retrieval-baseline.md). Re-run the eval after any reload of the database.
