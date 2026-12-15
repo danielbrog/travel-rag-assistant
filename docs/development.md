@@ -142,6 +142,14 @@ uv run python -m travel_guide.eval.check
 
 It names the database (local or remote) and every problem (an unknown title or region, an evidence pattern an article never matches), and exits 1 if there are any.
 
+To score retrieval on them (it runs the check first):
+
+```powershell
+uv run python -m travel_guide.eval.retrieval --output ../data/processed/eval-run.txt
+```
+
+It writes a block per question, the summaries and R1 to that file (or to the console without `--output`), and a review file (`data/processed/eval-review.toml`) for marking changes to the expected articles. Use `--output` rather than a shell redirect, which can garble `›` and accents on Windows. How to read the output is in [docs/eval/retrieval.md](eval/retrieval.md#running-it).
+
 ## Settings and Neon
 
 Settings come from environment variables, listed in `backend/.env.example`. To change them locally, copy it to `backend/.env` (git-ignored). Locally you don't need any: the defaults point at the Docker database.

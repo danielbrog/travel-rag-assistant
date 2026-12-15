@@ -80,10 +80,6 @@ class Question(BaseModel):
             raise ValueError("expect_titles has a duplicate")
         return self
 
-    def expects(self, title: str) -> bool:
-        """Whether a chunk from this article counts as a hit (exact title or a district of it)."""
-        return any(in_family(t, title) for t in self.expect_titles)
-
     @property
     def filters(self) -> dict:
         """The keyword arguments for retrieve()."""

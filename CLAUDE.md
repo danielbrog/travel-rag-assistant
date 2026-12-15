@@ -68,7 +68,7 @@ Reasoning: ADR 0009.
 
 ## Layout
 
-- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions and checks (`docs/eval/retrieval.md`).
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
 - `frontend/`: the Angular chat page.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
@@ -117,6 +117,7 @@ Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
 - `uv run python -m travel_guide.ingest.embed`: chunk, embed and load the parsed articles into `DATABASE_URL`, replacing what is there (ADR 0013); `--dry-run` only prints chunk counts and sizes, `--limit N` loads the first N articles
 - `uv run python -m travel_guide.retrieve "question"`: print the chunks retrieval finds in `DATABASE_URL` (ADR 0014); filters `--province`, `--region`, `--type`, `--near LAT LON --radius-km N`, `-k N`
 - `uv run python -m travel_guide.eval.check`: check the retrieval eval's questions (`eval/questions.toml`) against `DATABASE_URL`; exits 1 on any problem
+- `uv run python -m travel_guide.eval.retrieval`: score retrieval on those questions (runs `check` first; k=8 like the app, k=20 for diagnosis); `--output PATH` writes the report as UTF-8; also writes a review file to `data/processed/eval-review.toml`
 - `uv run pytest -m db`: the database tests; they use `TEST_DATABASE_URL` (default local), never `.env`, and only a throwaway `travel_test` database on this machine
 - `uv run ruff check .` and `uv run ruff format .`: lint and format
 

@@ -37,9 +37,12 @@ After a run, an expectation may change only if the article turns out not to cove
 
 ## Scoring
 
-A question is a **hit at k** when at least one of its top k chunks comes from an expected article. Each question runs once with k = 20; hit@1, hit@3 and hit@8 are read from its first 1, 3 and 8 places, and the rank of the first expected chunk gives MRR (the average of 1 / rank). The app sends 8 chunks to Claude, so 8 is the one that matters.
+A question is a **hit at k** when at least one of its top k chunks comes from an expected article. Each question is retrieved twice:
 
-For unfiltered questions the top 8 of a k = 20 run are the same as a k = 8 run. For filtered ones the exact fallback depends on k, so their top 8 can rarely differ slightly.
+- **k = 8, exactly as the app calls it:** the official run. hit@1, hit@3 and hit@8, MRR@8 (the average of 1 / rank of the first expected chunk; 0 when none is in the 8) and the diff come from it, and so does R1.
+- **k = 20, for diagnosis only:** hit@20, MRR@20, and where each missed article ranks ("rank 12 in 20" means ranked too low; "not in 20" means not found). It never changes the score.
+
+Distinct articles in the top 8 and top 20 are counted two ways: by exact title, and with districts counted with their city ("Toronto/Chinatown" with "Toronto"). A low count means a few articles crowd out the rest.
 
 **R1, set before the first run (Daniel, 2026-12-14):** if at least 80% of the scored questions (25 of 31) are a hit at 8, retrieval is good enough to build the answer endpoint on (slice 7). The bar may be raised later. Whatever the result, every miss gets a one-line cause in the baseline doc (ranked too low, name not found, activity not found, bad expectation), and what to fix next is decided from that reading.
 
@@ -52,4 +55,21 @@ $env:DATABASE_URL = "postgresql://travel@127.0.0.1:5432/travel"
 uv run python -m travel_guide.eval.check
 ```
 
-`check` prints which database it read (local or remote), the ingest recipe and the counts, then every problem with the questions, and exits 1 if there are any. The scoring run (`travel_guide.eval.retrieval`) and the baseline results (`retrieval-baseline.md`) come in the next slice. Re-run the eval after any reload of the database.
+`check` prints which database it read (local or remote), the ingest recipe and the counts, then every problem with the questions, and exits 1 if there are any.
+
+Then the scoring run:
+
+```powershell
+uv run python -m travel_guide.eval.retrieval --output ../data/processed/eval-run.txt
+```
+
+Without `--output` the report goes to the console; with it, Python writes it as UTF-8 (a shell redirect can garble `›` and accents on Windows). `data/processed/` is outside git. It runs `check` first and stops on any problem, prints the commit it ran on, then a block per question:
+
+- the official rank (or `-`), the number of chunks and the time of the k = 8 call;
+- the top 3 chunks as similarity, article › section;
+- **in both:** expected articles that came back; **added:** articles that came back but aren't expected (`(no province)` marks pages with no province); **not found:** expected articles that didn't, with their rank in the k = 20 run;
+- for questions with a filter, whether fewer than 8 chunks passed it (then the exact search ran), and for province filters how many of the 8 chunks come from pages with no province.
+
+Then the summaries for the scored and regression groups, the R1 line, the out-of-scope questions' top similarity beside the scored questions' spread, and the median and slowest time. Times are from this machine, not the deployed app. The run exits 0 whatever the scores; it exits 1 only when the check fails, the database errors, or the review or report file can't be written (fix it and run again: a run takes seconds).
+
+It also writes a **review file** (default `data/processed/eval-review.toml`, outside git; `--review PATH` to change it): for each question its expected titles, `added_titles`, `not_found_titles` and an empty `changed_titles`. To change the expected articles, put `"+Title"` (add) or `"-Title"` (remove) in `changed_titles`; Claude applies them to `questions.toml` and the next run scores the new lists. The first runs and their results go in `retrieval-baseline.md` (the next slice). Re-run the eval after any reload of the database.
