@@ -24,18 +24,18 @@ id = "hot-springs"
 question = "Where can I soak in natural hot springs?"
 group = "scored"
 category = "activity"
-expect_titles = ["Harrison Hot Springs", "Ainsworth Hot Springs-Balfour", "Radium Hot Springs", "Kootenay National Park", "Fairmont Hot Springs", "Nakusp", "Pemberton (British Columbia)", "Banff"]
+expect_titles = ["Harrison Hot Springs", "Ainsworth Hot Springs-Balfour", "Radium Hot Springs", "Kootenay National Park", "Fairmont Hot Springs", "Nakusp", "Pemberton (British Columbia)", "Jasper National Park"]
 evidence = "hot springs?"
-notes = "The towns and park built around a spring, Pemberton (three backcountry springs) and Banff (Upper Hot Springs)."
+notes = "The towns and park built around a spring, Pemberton (three backcountry springs) and Jasper National Park (Miette Hot Springs). After run 1 (Daniel): Jasper National Park replaced Banff (Upper Hot Springs) to stay within 8."
 
 [[question]]
 id = "skiing"
 question = "Where should I go skiing in Canada?"
 group = "scored"
 category = "activity"
-expect_titles = ["Whistler", "Banff", "Mont-Tremblant", "Sun Peaks", "Big White", "Fernie", "North Vancouver", "Village at Blue Mountain"]
+expect_titles = ["Whistler", "Banff", "Mont-Tremblant", "Sun Peaks", "Big White", "Fernie", "Apex Mountain Ski Resort", "Village at Blue Mountain"]
 evidence = '\bski(s|ing|ers?)?\b'
-notes = "Resort towns with skiing sections, North Vancouver's local mountains and Ontario's Blue Mountain (Daniel's review). Many more qualify; a broad question."
+notes = "Resort towns with skiing sections, North Vancouver's local mountains and Ontario's Blue Mountain (Daniel's review). Many more qualify; a broad question. After run 1 (Daniel): Apex Mountain Ski Resort replaced North Vancouver (which does cover skiing) to stay within 8."
 
 [[question]]
 id = "wine-tasting"
@@ -51,9 +51,9 @@ id = "dinosaurs"
 question = "Where can my kids see real dinosaur fossils?"
 group = "scored"
 category = "activity"
-expect_titles = ["Drumheller", "Dinosaur Provincial Park", "Tumbler Ridge", "Palaeontology in Canada", "Grande Prairie"]
+expect_titles = ["Drumheller", "Dinosaur Provincial Park", "Tumbler Ridge", "Palaeontology in Canada", "Grande Prairie", "Parrsboro", "Brooks"]
 evidence = "dinosaur"
-notes = "Museums and fossil sites. The Alberta province page mentions dinosaurs often but only in passing."
+notes = "Museums and fossil sites. The Alberta province page mentions dinosaurs often but only in passing. Added after run 1 (Daniel): Parrsboro (dinosaur footprints at Wasson Bluff), Brooks (gateway to Dinosaur Provincial Park)."
 
 # --- Seasons ---
 
@@ -260,9 +260,9 @@ id = "saskatchewan"
 question = "What is there to do in Saskatchewan?"
 group = "scored"
 category = "province"
-expect_titles = ["Saskatchewan", "Saskatoon", "Regina", "Grasslands National Park", "Prince Albert National Park", "Northern Saskatchewan", "Cypress Hills Interprovincial Park"]
+expect_titles = ["Saskatchewan", "Saskatoon", "Regina", "Grasslands National Park", "Prince Albert National Park", "Northern Saskatchewan", "Cypress Hills Interprovincial Park", "Southeastern Saskatchewan"]
 evidence = '\bSaskatchewan\b'
-notes = "The province page, its two cities and two national parks. Too broad for a topic word: the evidence only confirms each page is about Saskatchewan. Added after Daniel's review: Northern Saskatchewan, Cypress Hills Interprovincial Park."
+notes = "The province page, its two cities and two national parks. Too broad for a topic word: the evidence only confirms each page is about Saskatchewan. Added after Daniel's review: Northern Saskatchewan, Cypress Hills Interprovincial Park. Added after run 1 (Daniel): Southeastern Saskatchewan."
 
 # --- Canada-wide ---
 
@@ -271,9 +271,9 @@ id = "train-across-canada"
 question = "Can I take a train all the way across Canada?"
 group = "scored"
 category = "national"
-expect_titles = ["Across Canada by train", "Rail travel in Canada", "Rocky Mountaineer", "Canada without a car", "Vancouver", "Jasper"]
+expect_titles = ["Across Canada by train", "Rail travel in Canada", "Rocky Mountaineer", "Canada without a car", "Vancouver", "Jasper", "Toronto"]
 evidence = '\b(train|trains|rail)\b'
-notes = "The itinerary and the rail topics. Added after Daniel's review: Vancouver, Jasper."
+notes = "The itinerary and the rail topics. Added after Daniel's review: Vancouver, Jasper. Added after run 1 (Daniel): Toronto (the cross-country train's eastern end)."
 
 # --- With filters ---
 
@@ -343,9 +343,9 @@ id = "yukon-northern-lights"
 question = "Where can I see the northern lights in Yukon?"
 group = "regression"
 category = "regression"
-expect_titles = ["Yukon", "Whitehorse", "Dawson City", "Tombstone Territorial Park"]
+expect_titles = ["Yukon", "Whitehorse", "Dawson City", "Tombstone Territorial Park", "Watson Lake"]
 evidence = "aurora|northern lights"
-notes = "Slice 4: came back as Fort McMurray (Northern Lights Regional Health Centre). Added after Daniel's review: Tombstone Territorial Park."
+notes = "Slice 4: came back as Fort McMurray (Northern Lights Regional Health Centre). Added after Daniel's review: Tombstone Territorial Park. Added after run 1 (Daniel): Watson Lake (Northern Lights Centre)."
 
 [[question]]
 id = "jasper-hikes"

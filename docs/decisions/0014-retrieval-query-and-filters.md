@@ -24,7 +24,7 @@
 9. **Evaluation** (slice 6b; method in [docs/eval/retrieval.md](../eval/retrieval.md)). A fixed question set in `travel_guide/eval/questions.toml`, scored against the loaded database:
    - **Measurement, not a gate.** Nothing in CI runs it: it needs the full loaded database. One pre-set bar, R1 (80% of scored questions hit at 8), says whether retrieval is good enough for slice 7; what to fix after misses is decided from a written reading of each one, not from rules set in advance.
    - **Article-level hits.** A hit is any chunk from an expected article (or its districts) in the top k. Chunk-level expectations would break on every re-chunk.
-   - **Expectations from the data first.** Written from the parsed articles before any run and checked against the database (`eval.check`); changed after a run only when the article doesn't cover the topic, with the change recorded.
+   - **Expectations from the data first.** Written from the parsed articles before any run and checked against the database (`eval.check`). After a run, Daniel may add a retrieved-only article when he has read it and it covers the topic at the same bar as the original expectations (not a passing mention or a name-only use), and the evidence pattern matches it. Removal only when the article doesn't cover the topic, or as a recorded swap to stay within 8. Each change is recorded with its reason, and both scores are reported, since added titles make the second score partly circular. Expectations are never generated from retrieval results.
    - **Re-run after every reload**, since results depend on the loaded data and recipe.
 
 ## Alternatives considered
