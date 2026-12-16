@@ -1,14 +1,15 @@
 """App settings, read once from environment variables (and backend/.env when run locally).
 
 This is the only module that reads the environment: every other module calls get_settings().
-Secrets kept in SSM Parameter Store (Anthropic API key, database URL) will be resolved here too.
+Secrets (Anthropic API key, access code, database URL) are plain environment variables here; in
+Lambda they are filled from SSM Parameter Store.
 """
 
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -37,6 +38,24 @@ class Settings(BaseSettings):
     # env: FASTEMBED_CACHE_PATH (the name fastembed itself reads). Where the embedding model is
     # downloaded (about 90 MB). Default: DATA_DIR/models.
     fastembed_cache_path: Path = Field(default_factory=lambda data: data["data_dir"] / "models")
+
+    # The answer route (ADR 0015). It answers 503 until both secrets below are set. In Lambda
+    # they come from SSM; never log them.
+    # env: ANTHROPIC_API_KEY. Read here and passed to the SDK explicitly.
+    anthropic_api_key: SecretStr | None = None
+    # env: ANSWER_MODEL. The Claude model that writes answers.
+    answer_model: str = "claude-haiku-5-5"
+    # env: ACCESS_CODE. Visitors send it in the X-Access-Code header. Published in the README:
+    # it keeps bots out, it is not a security control (ADR 0008).
+    access_code: SecretStr | None = None
+    # env: DAILY_QUESTION_CAP. Questions answered per UTC day, across all visitors.
+    daily_question_cap: int = Field(default=200, ge=0)
+
+    @field_validator("anthropic_api_key", "access_code", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        # An empty or blank variable means "not set", so the route stays closed.
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("log_level", mode="before")
     @classmethod

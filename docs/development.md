@@ -150,6 +150,22 @@ uv run python -m travel_guide.eval.retrieval --output ../data/processed/eval-run
 
 It writes a block per question, the summaries and R1 to that file (or to the console without `--output`), and a review file (`data/processed/eval-review.toml`) for marking changes to the expected articles. Use `--output` rather than a shell redirect, which can garble `›` and accents on Windows. How to read the output is in [docs/eval/retrieval.md](eval/retrieval.md#running-it).
 
+## Answers
+
+`POST /api/answer` answers a question from the guide with Claude ([ADR 0015](decisions/0015-answer-endpoint.md)). It needs the loaded local database with the migrations applied (`migrate` adds the `daily_usage` table), and two settings in `backend/.env`: `ANTHROPIC_API_KEY` (a key from the Anthropic console; a short-lived one is fine) and `ACCESS_CODE` (any value locally). Without either it answers 503 `not_configured`. Each question costs about $0.0005 and counts toward `DAILY_QUESTION_CAP`.
+
+To try it, start the API (`uv run uvicorn travel_guide.main:app --reload`), write the request body to a file so the question stays out of your shell history, and send it:
+
+```powershell
+# question.json: {"question": "Where can I get seafood chowder in Halifax?"}
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/answer -ContentType "application/json" -InFile question.json -Headers @{ "X-Access-Code" = "your-local-code" }
+```
+
+- The reply has `answer` (with `[n]` markers), `citations` (article, section, Wikivoyage link, last edited, an excerpt), `provinces` and `truncated`. Errors are `{code, message}`; the table is in ADR 0015.
+- The body can also hold `history` (up to 3 earlier `{question, answer}` pairs, oldest first) and `province`.
+- The log line `answer: in=… out=… search_ms=… claude_ms=…` gives token counts and timings; nothing logs the question.
+- The tests never call Claude: they use a fake client (`tests/fakes.py`).
+
 ## Settings and Neon
 
 Settings come from environment variables, listed in `backend/.env.example`. To change them locally, copy it to `backend/.env` (git-ignored). Locally you don't need any: the defaults point at the Docker database.

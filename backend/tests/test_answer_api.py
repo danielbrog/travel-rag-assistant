@@ -1,0 +1,237 @@
+"""POST /api/answer with a fake store and a fake Claude: guards, errors, refunds, privacy."""
+
+import logging
+from contextlib import nullcontext
+from datetime import date
+
+import psycopg
+import pytest
+from fakes import FakeClaude, hit, reply, status_error
+from fastapi.testclient import TestClient
+
+from travel_guide import answer as a
+from travel_guide.api import answer as route
+from travel_guide.config import Settings, get_settings
+from travel_guide.main import create_app
+from travel_guide.retrieve import RetrievalError
+
+CODE = "maple-syrup"
+SECRET_QUESTION = "Where can I find the hidden chowder shack in Halifax?"
+DAY = date(2026, 12, 15)
+
+
+class FakeStore(route.Store):
+    """Counts reserves and refunds; search returns `hits` or raises them."""
+
+    def __init__(self, hits=None, day=DAY) -> None:
+        super().__init__(url="unused", cap=200)
+        self.hits = [hit(1), hit(2, "Ontario")] if hits is None else hits
+        self.day = day
+        self.reserved = self.refunded = 0
+
+    def connection(self):
+        return nullcontext(None)
+
+    def reserve(self, conn):
+        if isinstance(self.day, BaseException):
+            raise self.day
+        self.reserved += self.day is not None
+        return self.day
+
+    def search(self, conn, question, province):
+        self.province = province
+        if isinstance(self.hits, BaseException):
+            raise self.hits
+        return self.hits
+
+    def refund(self, day):
+        assert day == self.day
+        self.refunded += 1
+
+
+@pytest.fixture(autouse=True)
+def _no_real_claude(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("tests must not build a real Claude client")
+
+    monkeypatch.setattr(a, "claude_client", refuse)
+
+
+def make_client(store=None, claude=None, **settings) -> tuple[TestClient, FakeStore, FakeClaude]:
+    store = store or FakeStore()
+    claude = FakeClaude() if claude is None else claude
+    values = {"access_code": CODE, "anthropic_api_key": "test-key"} | settings
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, **values)
+    app.dependency_overrides[route.get_store] = lambda: store
+    if claude is not False:
+        app.dependency_overrides[route.get_claude] = lambda: claude
+    return TestClient(app), store, claude
+
+
+def ask(client, body=None, code=CODE):
+    headers = {} if code is None else {"X-Access-Code": code}
+    return client.post("/api/answer", json=body or {"question": SECRET_QUESTION}, headers=headers)
+
+
+def test_answers_with_citations_built_from_hits():
+    client, store, claude = make_client(claude=FakeClaude("Chowder [2], also [1] and [7]."))
+    response = ask(client)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "Chowder [1], also [2] and."
+    first = body["citations"][0]
+    assert first["n"] == 1 and first["article"] == "Article 2"
+    assert first["url"] == "https://en.wikivoyage.org/wiki/Article_2"
+    assert first["quote"] == "Guide text number 2."
+    assert body["provinces"] == ["Ontario", "Nova Scotia"]
+    assert body["truncated"] is False
+    assert (store.reserved, store.refunded, len(claude.calls)) == (1, 0, 1)
+
+
+def test_history_and_province_reach_their_places():
+    client, store, claude = make_client()
+    body = {
+        "question": "And in winter?",
+        "history": [{"question": "Halifax food?", "answer": "Chowder [1]."}],
+        "province": "nova scotia",
+    }
+    assert ask(client, body).status_code == 200
+    assert store.province == "Nova Scotia"
+    assert "<q>Halifax food?</q><a>Chowder .</a>" in claude.calls[0]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize("code", [None, "wrong", "café"])
+def test_wrong_or_missing_code_is_refused_before_anything(code):
+    client, store, claude = make_client()
+    headers = {} if code is None else {"X-Access-Code": code.encode()}
+    response = client.post("/api/answer", json={"question": "hi"}, headers=headers)
+    assert response.status_code == 401
+    assert response.json()["code"] == "access_denied"
+    assert (store.reserved, len(claude.calls)) == (0, 0)
+
+
+def test_wrong_code_beats_a_bad_body():
+    client, _, _ = make_client()
+    assert ask(client, {"question": ""}, code="wrong").status_code == 401
+
+
+def test_unparseable_json_is_reported_before_the_code_but_costs_nothing():
+    client, store, claude = make_client()
+    headers = {"X-Access-Code": "wrong", "Content-Type": "application/json"}
+    response = client.post("/api/answer", content=b"{not json", headers=headers)
+    assert response.status_code == 422
+    assert (store.reserved, len(claude.calls)) == (0, 0)
+
+
+def test_province_with_no_matches_is_not_covered_without_claude():
+    client, store, claude = make_client(store=FakeStore(hits=[]))
+    response = ask(client, {"question": "Polar bears?", "province": "prince edward island"})
+    assert response.status_code == 200
+    assert "in Prince Edward Island" in response.json()["answer"]
+    assert response.json()["citations"] == []
+    assert (store.reserved, store.refunded, len(claude.calls)) == (1, 1, 0)
+
+
+@pytest.mark.parametrize(
+    "settings", [{"access_code": None}, {"access_code": "  "}, {"anthropic_api_key": None}]
+)
+def test_closed_until_both_secrets_are_set(settings):
+    client, store, _ = make_client(claude=False, **settings)
+    response = ask(client)
+    assert (response.status_code, response.json()["code"]) == (503, "not_configured")
+    assert store.reserved == 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"question": "   "},
+        {"question": "x" * 1001},
+        {"question": "q", "history": [{"question": "q", "answer": "a"}] * 4},
+        {"question": "q", "history": [{"question": "q", "answer": "a" * 8001}]},
+        {"question": "q", "province": "Atlantis"},
+        {"question": "q", "summary": "not yet"},
+        {"question": "q", "history": [{"question": "q", "answer": "a", "extra": 1}]},
+    ],
+)
+def test_bad_bodies_are_422_without_reserving(body):
+    client, store, _ = make_client()
+    response = ask(client, body)
+    assert (response.status_code, response.json()["code"]) == (422, "invalid_request")
+    assert store.reserved == 0
+
+
+def test_422_never_echoes_the_question(caplog):
+    client, _, _ = make_client()
+    response = ask(client, {"question": SECRET_QUESTION * 30})
+    assert response.status_code == 422
+    assert "chowder" not in response.text
+    assert "chowder" not in caplog.text
+
+
+def test_daily_limit_is_429_and_calls_nothing():
+    client, store, claude = make_client(store=FakeStore(day=None))
+    response = ask(client)
+    assert (response.status_code, response.json()["code"]) == (429, "daily_limit")
+    assert (store.refunded, len(claude.calls)) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("store", "claude", "status", "code"),
+    [
+        (dict(day=psycopg.OperationalError("db down")), None, 503, "database_unavailable"),
+        (dict(hits=RetrievalError("not loaded")), None, 503, "not_ready"),
+        (dict(hits=[]), None, 503, "not_ready"),
+        (dict(hits=[hit(1, source_url="https://bad.example/x")]), None, 503, "not_ready"),
+        ({}, status_error(400), 503, "upstream_unavailable"),
+        ({}, status_error(429), 503, "upstream_unavailable"),
+        ({}, status_error(401), 500, "server_error"),
+        (dict(hits=KeyError(SECRET_QUESTION)), None, 500, "server_error"),
+    ],
+)
+def test_failures_before_claude_answers_refund_once(store, claude, status, code, caplog):
+    # Built here, not in the list above, so no counter carries over between runs.
+    client, store, _ = make_client(store=FakeStore(**store), claude=claude and FakeClaude(claude))
+    with caplog.at_level(logging.INFO):
+        response = ask(client)
+    assert (response.status_code, response.json()["code"]) == (status, code)
+    assert store.refunded == (1 if store.reserved else 0)
+    assert "chowder" not in response.text.lower()
+    assert "chowder" not in caplog.text.lower()
+
+
+def test_no_refund_once_claude_has_answered():
+    client, store, _ = make_client(claude=FakeClaude("   "))
+    response = ask(client)
+    assert (response.status_code, response.json()["code"]) == (500, "server_error")
+    assert (store.reserved, store.refunded) == (1, 0)
+
+
+def test_truncated_answer_is_flagged():
+    client, _, _ = make_client(claude=FakeClaude(reply("Cut off [1]", stop_reason="max_tokens")))
+    assert ask(client).json()["truncated"] is True
+
+
+def test_success_logs_numbers_only(caplog):
+    client, _, _ = make_client()
+    with caplog.at_level(logging.INFO):
+        ask(client)
+    assert "answer: in=3000 out=200" in caplog.text
+    assert "chowder" not in caplog.text.lower()
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "code"),
+    [("get", "/api/answer", 405, "method_not_allowed"), ("get", "/api/nope", 404, "not_found")],
+)
+def test_other_errors_use_the_same_body(method, path, status, code):
+    client, _, _ = make_client()
+    response = getattr(client, method)(path)
+    assert response.status_code == status
+    assert response.json()["code"] == code
+
+
+def test_405_keeps_its_allow_header():
+    client, _, _ = make_client()
+    assert client.get("/api/answer").headers["allow"] == "POST"

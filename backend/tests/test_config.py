@@ -10,6 +10,8 @@ def _clean_env(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("DATA_DIR", raising=False)
     monkeypatch.delenv("FASTEMBED_CACHE_PATH", raising=False)
+    for name in ("ANTHROPIC_API_KEY", "ANSWER_MODEL", "ACCESS_CODE", "DAILY_QUESTION_CAP"):
+        monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -66,3 +68,31 @@ def test_relative_model_cache_is_resolved_against_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FASTEMBED_CACHE_PATH", "models")
     assert Settings(_env_file=None).fastembed_cache_path == tmp_path.resolve() / "models"
+
+
+def test_answer_settings_default_to_closed():
+    settings = Settings(_env_file=None)
+    assert settings.anthropic_api_key is None
+    assert settings.access_code is None
+    assert settings.answer_model == "claude-haiku-5-5"
+    assert settings.daily_question_cap == 200
+
+
+def test_secrets_are_read_and_hidden(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("ACCESS_CODE", "maple")
+    settings = Settings(_env_file=None)
+    assert settings.access_code.get_secret_value() == "maple"
+    assert "sk-test" not in repr(settings)
+
+
+@pytest.mark.parametrize("name", ["ANTHROPIC_API_KEY", "ACCESS_CODE"])
+def test_blank_secret_counts_as_unset(monkeypatch, name):
+    monkeypatch.setenv(name, "  ")
+    assert getattr(Settings(_env_file=None), name.lower()) is None
+
+
+def test_negative_cap_is_rejected(monkeypatch):
+    monkeypatch.setenv("DAILY_QUESTION_CAP", "-1")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
