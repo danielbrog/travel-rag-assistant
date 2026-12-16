@@ -56,6 +56,11 @@ jobs:
       - name: Tests (no database)
         run: uv run --no-sync pytest -m "not db"
 
+      # The image is public: drop any login the runner has saved, which Docker Hub refused
+      # ("incorrect username or password") on 2026-12-16, so the pull goes anonymously.
+      - name: Use anonymous Docker Hub pulls
+        run: docker logout
+
       # The same compose file as local work, so the image tag lives in one place (ADR 0010).
       - name: Start database
         run: docker compose up -d --wait
