@@ -5,6 +5,7 @@ description = "Backend for Brog's Travel Guide: a RAG chat API for travel in Can
 license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "anthropic>=2.21,<3",
     "fastapi>=0.166,<1",
     "fastembed==0.9.1",
     "mwparserfromhell>=0.7,<0.8",
@@ -12,6 +13,7 @@ dependencies = [
     "psycopg[binary]>=3.3,<4",
     "pydantic-settings>=2.16,<3",
     "tokenizers>=0.15,<1",
+    "tzdata>=2025.2",
     "uvicorn>=0.56,<1",
 ]
 

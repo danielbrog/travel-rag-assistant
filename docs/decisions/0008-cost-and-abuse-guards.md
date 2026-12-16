@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound)
 
 ## Context
 
@@ -23,6 +24,10 @@ Layered guards, all enforced server-side:
 - **User accounts:** real access control, but far too much friction for a demo.
 - **A CAPTCHA:** stops bots, but adds a third-party dependency and friction.
 - **No gate:** relies entirely on the cap, which a single bot could exhaust daily.
+
+## Amendment (2026-12-15)
+
+[0015](0015-answer-endpoint.md) builds the guards with the answer route: the access code in the `X-Access-Code` header (401 when wrong), the cap in a `daily_usage` table with an atomic reserve and a refund when a question fails before Claude answers (429 `daily_limit` when reached), at most one Claude call per question with no retries, and a fixed `max_tokens`. Daniel kept the default cap at 200. Measured cost is about $0.0005 a question, so a typical month at the cap (about $3) fits the Claude budget; the worst case, someone scripting every question at the input limits (about $0.0012 each), is about $7, so the Anthropic console spending limit ($5) is what bounds it, not the cap alone. When that limit is reached, answers return 503 until the month ends, and the whole project can reach about $6 that month.
 
 ## Consequences
 

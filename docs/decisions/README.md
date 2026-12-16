@@ -18,6 +18,7 @@ Short records of the significant design decisions in this project: the context, 
 | [0012](0012-parse-articles-to-jsonl.md) | Parsing articles into a JSONL file | Accepted |
 | [0013](0013-chunking-embedding-and-loading.md) | Chunking, embedding and loading into pgvector | Accepted |
 | [0014](0014-retrieval-query-and-filters.md) | Retrieval query and filters | Accepted |
+| [0015](0015-answer-endpoint.md) | Answer endpoint: prompt, citations and guards | Accepted |
 
 ## Template
 

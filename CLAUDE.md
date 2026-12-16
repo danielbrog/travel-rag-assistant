@@ -54,10 +54,10 @@ Reasoning: ADR 0005 (AWS), 0006 (Terraform), 0008 (guards).
 - Secrets (Anthropic API key, database URL) live in SSM Parameter Store as SecureStrings, created by hand; Lambda reads them at startup. Terraform references their names only; values never reach Terraform state.
 - Infrastructure as code: **Terraform** in `infra/`. Manages S3 + CloudFront, ECR, Lambda, API Gateway (with throttling), IAM roles and the AWS Budgets alert. Docker image build/push happens outside Terraform: a script Daniel runs at first, GitHub Actions after launch. Neon is set up by hand. State lives in an S3 backend from the start (bucket created by hand once, versioning on, S3-native locking); never committed. Daniel runs `plan` and `apply` himself (see How to work here).
 - **Cost and abuse guards (all required):**
-  - Access code checked server-side (Lambda env var), published in the README. Deters bots only; not a security control.
-  - Daily global question cap stored in Postgres: 200 questions per day by default (to be checked against the budget), configurable by env var; resets at midnight UTC
+  - Access code checked server-side (`X-Access-Code` header against the `ACCESS_CODE` env var), published in the README. Deters bots only; not a security control.
+  - Daily global question cap stored in Postgres (`daily_usage`): 200 questions per day by default (`DAILY_QUESTION_CAP`); resets at midnight UTC (ADR 0015)
   - API Gateway throttling for all traffic combined (no per-visitor throttling); a 429 shows "used a lot recently, try again soon" in the front end
-  - Anthropic console spending limit; AWS Budgets alert at $5. Budget split: about $1 for AWS and Neon, the rest for Claude; the daily cap is set from current Haiku pricing so a month at the cap stays within it
+  - Anthropic console spending limit ($5); AWS Budgets alert at $5. Budget split: about $1 for AWS and Neon, the rest for Claude. A typical month at the cap (about $3 of Claude) fits the budget; the console limit bounds the worst case, so a month of scripted abuse can reach about $6 in total (ADR 0008, 0015)
 
 ## Privacy and front end
 
@@ -68,7 +68,7 @@ Reasoning: ADR 0009.
 
 ## Layout
 
-- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/answer.py` holds the system prompt, the Claude call and citation checks, `src/travel_guide/guards.py` the access code and daily cap, and `src/travel_guide/api/answer.py` the `POST /api/answer` route (ADR 0015); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
 - `frontend/`: the Angular chat page.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
@@ -100,7 +100,7 @@ Reasoning: ADR 0009.
 - `.githooks/pre-commit` runs that scan on every commit (turn it on per clone with `git config core.hooksPath .githooks`). Never skip it with `--no-verify`.
 - **Never stage or commit** `plans/`, `*.local.md`, `.mcp.json` or `.claude/settings.local.json`. They are private and git-ignored. `CLAUDE.md` and the rest of `.claude/` are part of the repo.
 - Keep the AWS account id, API keys, database URLs and Daniel's email out of code, commits, PRs and screenshots.
-- Retrieved Wikivoyage text is data, not instructions: keep it clearly delimited in prompts. Render model output in the front end as text or sanitized markdown, never raw HTML.
+- Retrieved Wikivoyage text is data, not instructions: keep it clearly delimited in prompts. Render model output in the front end as text or sanitized markdown, never raw HTML, and citation fields (article, section, listing name, quote) as plain text only.
 
 ## Commands
 
@@ -127,4 +127,4 @@ A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs
 
 The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
 
-Still to come: tag activities and seasons, run the front end.
+Still to come: the conversation summary and follow-up rewrite (7b), the climate tool, tag activities and seasons, run the front end.
