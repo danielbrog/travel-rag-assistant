@@ -74,8 +74,8 @@ def test_store_closes_its_connection_before_claude_and_counts_the_question(db_ur
             self.conn = super().connection()
             return self.conn
 
-        def search(self, conn, question, province):  # the fixed test embedder, not MiniLM
-            return retrieve(conn, question, k=8, province=province, embedder=QUERY)
+        def search(self, conn, text, province, k):  # the fixed test embedder, not MiniLM
+            return retrieve(conn, text, k=k, province=province, embedder=QUERY)
 
     store = TestStore(db_url, cap=10)
 

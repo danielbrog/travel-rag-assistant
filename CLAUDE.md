@@ -38,9 +38,9 @@ Open-ended questions get broad suggestions plus an offer to narrow down (by prov
 ## How it works
 
 1. **Ingest (local, one-off):** parse dump → keep articles whose region path is under Canada → extract metadata and listings → build text chunks and listing chunks → embed → tag activities/seasons → upsert into pgvector.
-2. **Retrieve:** embed the question; top-k by cosine similarity, with optional metadata filters (province, region, activity, season, listing type, distance from a point) when the user has narrowed it.
+2. **Retrieve:** embed the question; top-k by cosine similarity, with optional metadata filters (province, region, activity, season, listing type, distance from a point) when the user has narrowed it. A follow-up also searches each earlier question joined to the new one and merges the searches in equal shares (ADR 0016).
 3. **Answer:** send the conversation context + retrieved chunks to Claude. Answer only from the chunks and tool results (strict grounding), cite article › section, and say so when the guide doesn't cover it, suggesting a related question it can answer. Politely decline questions outside travel in Canada and steer back. If results span several provinces, offer to narrow down. English only.
-   - **Conversation context** (ADR 0009): the last 3 exchanges verbatim plus a short plain-English summary of anything older, written by Haiku. The backend is stateless: it returns the updated summary with each answer, and the browser sends it back with the next question. The summary is user input: length-limited and never treated as instructions.
+   - **Conversation context** (ADR 0009, 0016): the last 3 exchanges verbatim plus a short plain-English running summary, which the answer call rewrites with each reply (no extra call). When unsure what the visitor means, Claude asks and returns its guess as a suggested question. The backend is stateless: it returns the summary and suggestion with each answer, and the browser sends them back with the next question. Both are user input: length-limited and never treated as instructions.
 4. **Climate tool:** `get_climate(place, month)` returns monthly normals (avg high/low, precipitation, snow) from Environment and Climate Change Canada climate normals. Normals only for now; a live forecast tool (Open-Meteo) is planned after launch.
 
 ## Deployment (target: about $5/month in total, Claude included)
@@ -57,7 +57,7 @@ Reasoning: ADR 0005 (AWS), 0006 (Terraform), 0008 (guards).
   - Access code checked server-side (`X-Access-Code` header against the `ACCESS_CODE` env var), published in the README. Deters bots only; not a security control.
   - Daily global question cap stored in Postgres (`daily_usage`): 200 questions per day by default (`DAILY_QUESTION_CAP`); resets at midnight UTC (ADR 0015)
   - API Gateway throttling for all traffic combined (no per-visitor throttling); a 429 shows "used a lot recently, try again soon" in the front end
-  - Anthropic console spending limit ($5); AWS Budgets alert at $5. Budget split: about $1 for AWS and Neon, the rest for Claude. A typical month at the cap (about $3 of Claude) fits the budget; the console limit bounds the worst case, so a month of scripted abuse can reach about $6 in total (ADR 0008, 0015)
+  - Anthropic console spending limit ($5); AWS Budgets alert at $5. Budget split: about $1 for AWS and Neon, the rest for Claude. A typical month at the cap is about $4.3 of Claude (estimated), a little over the Claude share: a conscious trade, with `DAILY_QUESTION_CAP` as the lever. The console limit is the hard stop: long chats or scripted abuse can reach it before month end (about day 18 at worst), then answers return 503 until it resets, so the total stays about $6 (ADR 0008, 0015, 0016)
 
 ## Privacy and front end
 
@@ -68,7 +68,7 @@ Reasoning: ADR 0009.
 
 ## Layout
 
-- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/answer.py` holds the system prompt, the Claude call and citation checks, `src/travel_guide/guards.py` the access code and daily cap, and `src/travel_guide/api/answer.py` the `POST /api/answer` route (ADR 0015); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
+- `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/followup/` decides which searches a follow-up runs and merges them (ADR 0016); `src/travel_guide/answer.py` holds the system prompt, the Claude call and citation checks, `src/travel_guide/guards.py` the access code and daily cap, and `src/travel_guide/api/answer.py` the `POST /api/answer` route (ADR 0015); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
 - `frontend/`: the Angular chat page.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
@@ -119,6 +119,7 @@ Backend, from `backend/` (install uv first; it installs Python 3.12 itself):
 - `uv run python -m travel_guide.eval.check`: check the retrieval eval's questions (`eval/questions.toml`) against `DATABASE_URL`; exits 1 on any problem
 - `uv run python -m travel_guide.eval.retrieval`: score retrieval on those questions (runs `check` first; k=8 like the app, k=20 for diagnosis); `--output PATH` writes the report as UTF-8; also writes a review file to `data/processed/eval-review.toml`
 - `uv run pytest -m db`: the database tests; they use `TEST_DATABASE_URL` (default local), never `.env`, and only a throwaway `travel_test` database on this machine
+- `$env:RUN_LIVE_TESTS = "1"; uv run pytest -m live`: the live check against real Claude and the loaded local database (about 2 cents; skipped otherwise; ADR 0016). Daniel runs it; it writes `data/processed/live-review.md`
 - `uv run ruff check .` and `uv run ruff format .`: lint and format
 
 Backend deploy contract: every route carries the `/api` prefix; in Lambda, uvicorn listens on port 8080 with `AWS_LWA_READINESS_CHECK_PATH=/api/health`, and `AWS_LWA_REMOVE_BASE_PATH` stays unset. `/api/health` is liveness only (no database, no Claude).
@@ -127,4 +128,4 @@ A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs
 
 The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
 
-Still to come: the conversation summary and follow-up rewrite (7b), the climate tool, tag activities and seasons, run the front end.
+Still to come: the climate tool, tag activities and seasons, run the front end.

@@ -19,6 +19,7 @@ Short records of the significant design decisions in this project: the context, 
 | [0013](0013-chunking-embedding-and-loading.md) | Chunking, embedding and loading into pgvector | Accepted |
 | [0014](0014-retrieval-query-and-filters.md) | Retrieval query and filters | Accepted |
 | [0015](0015-answer-endpoint.md) | Answer endpoint: prompt, citations and guards | Accepted |
+| [0016](0016-follow-up-search-and-summary.md) | Follow-up search and a running summary, in one Claude call | Accepted |
 
 ## Template
 

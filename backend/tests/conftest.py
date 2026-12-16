@@ -12,6 +12,21 @@ from travel_guide.db.migrate import migrate
 _DROP = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)")
 
 
+def live_enabled(environ) -> bool:
+    """Live tests spend real money, so they run only when asked for by name."""
+    return environ.get("RUN_LIVE_TESTS", "").strip() == "1"
+
+
+def pytest_collection_modifyitems(config, items) -> None:
+    # A marker filter can't do this: CI's own -m "not db" would replace one set in addopts.
+    if live_enabled(os.environ):
+        return
+    skip = pytest.mark.skip(reason="calls the real Claude API: set RUN_LIVE_TESTS=1")
+    for item in items:
+        if "live" in item.keywords:
+            item.add_marker(skip)
+
+
 def _admin_connection() -> psycopg.Connection:
     """Connect to the test server's own database, or skip (locally) when it isn't running."""
     try:
