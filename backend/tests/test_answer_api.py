@@ -28,6 +28,7 @@ class FakeStore(route.Store):
         self.hits = [hit(1), hit(2, "Ontario")] if hits is None else hits
         self.day = day
         self.reserved = self.refunded = 0
+        self.searches: list[tuple[str, int]] = []
 
     def connection(self):
         return nullcontext(None)
@@ -38,11 +39,13 @@ class FakeStore(route.Store):
         self.reserved += self.day is not None
         return self.day
 
-    def search(self, conn, question, province):
+    def search(self, conn, text, province, k):
         self.province = province
-        if isinstance(self.hits, BaseException):
-            raise self.hits
-        return self.hits
+        self.searches.append((text, k))
+        hits = self.hits(text) if callable(self.hits) else self.hits
+        if isinstance(hits, BaseException):
+            raise hits
+        return hits
 
     def refund(self, day):
         assert day == self.day
@@ -151,7 +154,9 @@ def test_closed_until_both_secrets_are_set(settings):
         {"question": "q", "history": [{"question": "q", "answer": "a"}] * 4},
         {"question": "q", "history": [{"question": "q", "answer": "a" * 8001}]},
         {"question": "q", "province": "Atlantis"},
-        {"question": "q", "summary": "not yet"},
+        {"question": "q", "summary": "s" * 1001},
+        {"question": "q", "suggested_question": "s" * 301},
+        {"question": "q", "dropped": "unknown fields are refused"},
         {"question": "q", "history": [{"question": "q", "answer": "a", "extra": 1}]},
     ],
 )
@@ -235,3 +240,113 @@ def test_other_errors_use_the_same_body(method, path, status, code):
 def test_405_keeps_its_allow_header():
     client, _, _ = make_client()
     assert client.get("/api/answer").headers["allow"] == "POST"
+
+
+SUMMARY = "The visitor is planning Toronto: food, museums."
+SUGGESTED = "What are the best restaurants in Toronto?"
+
+
+def tagged(text, summary=None, suggest=None, stop_reason="end_turn"):
+    parts = [text]
+    if summary is not None:
+        parts.append(f"<summary_update>{summary}</summary_update>")
+    if suggest is not None:
+        parts.append(f"<suggest>{suggest}</suggest>")
+    return reply("\n".join(parts), stop_reason)
+
+
+def test_first_question_is_one_search_of_8_and_returns_an_empty_summary():
+    client, store, _ = make_client()
+    body = ask(client, {"question": "Toronto?"}).json()
+    assert store.searches == [("Toronto?", 8)]
+    assert (body["summary"], body["suggested_question"]) == ("", None)
+
+
+def test_follow_up_searches_alone_then_with_each_earlier_question():
+    client, store, _ = make_client()
+    history = [{"question": q, "answer": "a"} for q in ("Toronto?", "Banff?", "Ottawa?")]
+    ask(client, {"question": "Restaurants?", "history": history, "province": "ontario"})
+    assert store.searches == [
+        ("Restaurants?", 12),
+        ("Ottawa? Restaurants?", 12),
+        ("Banff? Restaurants?", 12),
+        ("Toronto? Restaurants?", 12),
+    ]
+    assert store.province == "Ontario"
+
+
+def test_follow_up_merges_equal_shares_into_12_chunks():
+    lists = {"Q": [hit(n) for n in range(1, 13)], "A? Q": [hit(n) for n in range(101, 113)]}
+    client, store, claude = make_client(store=FakeStore(hits=lambda text: lists[text]))
+    ask(client, {"question": "Q", "history": [{"question": "A?", "answer": "a"}]})
+    sent = claude.calls[0]["messages"][0]["content"]
+    assert sent.count("<source id=") == 12
+    assert "Article 106" in sent and "Article 6" in sent and "Article 7" not in sent
+
+
+def test_suggestion_adds_a_search_and_reaches_claude():
+    client, store, claude = make_client()
+    ask(client, {"question": "yes", "suggested_question": SUGGESTED})
+    assert store.searches == [("yes", 12), (f"{SUGGESTED} yes", 12)]
+    content = claude.calls[0]["messages"][0]["content"]
+    assert f"<suggested_question>{SUGGESTED}</suggested_question>" in content
+
+
+def test_non_wikivoyage_chunks_are_skipped_before_the_merge():
+    hits = [hit(1, source_url="https://bad.example/x")] + [hit(n) for n in range(2, 14)]
+    client, _, claude = make_client(store=FakeStore(hits=hits))
+    ask(client, {"question": "Q", "history": [{"question": "A?", "answer": "a"}]})
+    sent = claude.calls[0]["messages"][0]["content"]
+    assert sent.count("<source id=") == 12 and "bad.example" not in sent
+
+
+def test_new_summary_and_suggestion_come_back_and_leave_the_answer():
+    claude = FakeClaude(tagged("Try Kensington Market [1].", SUMMARY, SUGGESTED))
+    client, _, claude = make_client(claude=claude)
+    body = ask(client, {"question": "Food?", "summary": "Old note."}).json()
+    assert body["answer"] == "Try Kensington Market [1]."
+    assert (body["summary"], body["suggested_question"]) == (SUMMARY, SUGGESTED)
+    assert "<summary>Old note.</summary>" in claude.calls[0]["messages"][0]["content"]
+
+
+@pytest.mark.parametrize(
+    "reply_",
+    [
+        tagged("Answer [1]."),
+        tagged("Answer [1].", summary="   "),
+        reply("Answer [1].\n<summary_update>The visitor wa", "max_tokens"),
+    ],
+)
+def test_missing_empty_or_cut_summary_keeps_the_one_sent(reply_):
+    client, _, _ = make_client(claude=FakeClaude(reply_))
+    body = ask(client, {"question": "Food?", "summary": SUMMARY}).json()
+    assert (body["summary"], body["answer"], body["truncated"]) == (SUMMARY, "Answer [1].", False)
+
+
+def test_province_with_no_matches_keeps_the_summary():
+    client, _, _ = make_client(store=FakeStore(hits=[]))
+    body = ask(client, {"question": "Q", "province": "yukon", "summary": SUMMARY}).json()
+    assert (body["summary"], body["suggested_question"]) == (SUMMARY, None)
+
+
+def test_follow_up_chips_only_from_two_cited_provinces():
+    hits = [hit(1, "Ontario"), hit(2, "Alberta"), hit(3, "Quebec")]
+    history = [{"question": "Banff?", "answer": "a"}]
+    client, _, _ = make_client(store=FakeStore(hits=hits), claude=FakeClaude("Skiing [2]."))
+    assert ask(client, {"question": "Winter?", "history": history}).json()["provinces"] == []
+    client, _, _ = make_client(store=FakeStore(hits=hits), claude=FakeClaude("A [1]. B [2]."))
+    body = ask(client, {"question": "Winter?", "history": history}).json()
+    assert body["provinces"] == ["Ontario", "Alberta"]
+
+
+def test_summary_and_suggestion_never_reach_logs_or_error_bodies(caplog):
+    secret_summary, secret_suggestion = "Secret plan: SUMMARYTEXT", "Secret SUGGESTTEXT?"
+    claude = FakeClaude(tagged("Answer [1].", secret_summary, secret_suggestion))
+    client, _, _ = make_client(claude=claude)
+    with caplog.at_level(logging.DEBUG):
+        ok = ask(client, {"question": SECRET_QUESTION, "summary": "SENTSUMMARY"})
+        bad = ask(client, {"question": "q", "summary": "SENTSUMMARY" * 100})
+    assert ok.status_code == 200 and bad.status_code == 422
+    for text in ("SUMMARYTEXT", "SUGGESTTEXT", "SENTSUMMARY", SECRET_QUESTION):
+        assert text not in caplog.text
+    assert "SENTSUMMARY" not in bad.text

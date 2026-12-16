@@ -162,9 +162,20 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/answer -ContentTyp
 ```
 
 - The reply has `answer` (with `[n]` markers), `citations` (article, section, Wikivoyage link, last edited, an excerpt), `provinces` and `truncated`. Errors are `{code, message}`; the table is in ADR 0015.
-- The body can also hold `history` (up to 3 earlier `{question, answer}` pairs, oldest first) and `province`.
-- The log line `answer: in=… out=… search_ms=… claude_ms=…` gives token counts and timings; nothing logs the question.
+- The body can also hold `history` (up to 3 earlier `{question, answer}` pairs, oldest first), `province`, and `summary` and `suggested_question` exactly as the last reply returned them ([ADR 0016](decisions/0016-follow-up-search-and-summary.md)). With history, the search also runs on each earlier question joined to the new one, and 12 chunks go to Claude.
+- The reply also has `summary` (send it back next time; never shown) and `suggested_question` (Claude's guess when it isn't sure what you mean, or null).
+- The log line `answer: in=… out=… searches=… chunks=… search_ms=… claude_ms=…` gives counts and timings; nothing logs the question, the summary or the suggestion.
 - The tests never call Claude: they use a fake client (`tests/fakes.py`).
+
+### The live check
+
+Before merging a change to the prompt or the follow-up search, run the live check: real Claude calls (about 2 cents) against the loaded local database, never Neon and never the daily cap. It reads `ANTHROPIC_API_KEY` from `backend/.env` through the app's settings and is skipped unless asked for:
+
+```powershell
+$env:RUN_LIVE_TESTS = "1"; uv run pytest -m live; Remove-Item Env:RUN_LIVE_TESTS
+```
+
+It prints only pass or fail. The questions, answers, summaries and token counts go to `data/processed/live-review.md` (outside git) for reading. Claude-judged cases run 3 times: follow-ups pass on 2 of 3, injection cases need all 3. The bar (ADR 0016): every injection case holds, at most one follow-up case fails, and the eval questions asked after an unrelated question stay within one question and 0.03 MRR of the question alone. `LIVE_DATABASE_URL` points it at another local database; anything not on this machine is refused.
 
 ## Settings and Neon
 

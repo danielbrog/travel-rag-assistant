@@ -1,4 +1,4 @@
-"""POST /api/answer: guards, retrieval, one Claude call, citations (ADR 0015).
+"""POST /api/answer: guards, retrieval, one Claude call, citations (ADR 0015, 0016).
 
 Order: access code (a dependency, so a wrong code is refused before the body is validated; only
 unparseable JSON is reported first), body validation, daily cap, retrieval, Claude. The question
@@ -23,10 +23,10 @@ from travel_guide import guards
 from travel_guide.api.errors import ApiError
 from travel_guide.config import Settings, get_settings
 from travel_guide.db.connection import connect
+from travel_guide.followup import get_strategy
 from travel_guide.retrieve import MAX_QUESTION_CHARS, Hit, RetrievalError, retrieve
 from travel_guide.vocabulary import province_named
 
-ANSWER_K = 8  # the k the retrieval eval scored
 MAX_HISTORY = 3
 MAX_HISTORY_ANSWER_CHARS = 8000  # accepted; each is cut to 4,000 before it reaches Claude
 
@@ -45,6 +45,14 @@ class AnswerRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     history: list[Exchange] = Field(default_factory=list, max_length=MAX_HISTORY)  # oldest first
     province: str | None = None  # set by a narrowing chip; any case or accents
+    summary: str = Field(default="", max_length=a.SUMMARY_MAX_CHARS)  # from the last reply
+    # From the last reply only, if it had one; a typed "yes" then searches for it.
+    suggested_question: str | None = Field(default=None, max_length=a.SUGGESTION_MAX_CHARS)
+
+    @field_validator("suggested_question")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return value or None
 
     @field_validator("province")
     @classmethod
@@ -70,6 +78,8 @@ class AnswerResponse(BaseModel):
     citations: list[Citation]
     provinces: list[str]
     truncated: bool
+    summary: str  # send back with the next question; never shown
+    suggested_question: str | None  # send back with the next question only
 
 
 @dataclass
@@ -86,8 +96,10 @@ class Store:
     def reserve(self, conn: psycopg.Connection) -> date | None:
         return guards.reserve(conn, self.cap)
 
-    def search(self, conn: psycopg.Connection, question: str, province: str | None) -> list[Hit]:
-        return retrieve(conn, question, k=ANSWER_K, province=province)
+    def search(
+        self, conn: psycopg.Connection, text: str, province: str | None, k: int
+    ) -> list[Hit]:
+        return retrieve(conn, text, k=k, province=province)
 
     def refund(self, day: date) -> None:
         try:
@@ -131,40 +143,60 @@ def answer(
     start = time.perf_counter()
     day = None
     answered = False  # set once Claude has replied: from then on the question is spent
+    earlier = [x.question for x in body.history]
+    # Blank earlier questions are searched as nothing, so they don't make this a follow-up.
+    followup = any(q.strip() for q in earlier) or bool(body.suggested_question)
+    searches = 0
     try:
         with store.connection() as conn:  # closed before the Claude call
             day = store.reserve(conn)
             if day is None:
                 raise ApiError(429, "daily_limit", "The daily demo limit is reached.")
-            hits = store.search(conn, body.question, body.province)
-        hits = [hit for hit in hits if a.is_wikivoyage(hit)]  # only cite what we can link to
+
+            def search(text: str, k: int) -> list[Hit]:
+                nonlocal searches
+                searches += 1
+                hits = store.search(conn, text, body.province, k)
+                return [hit for hit in hits if a.is_wikivoyage(hit)]  # only what we can link to
+
+            hits = get_strategy().retrieve(search, body.question, earlier, body.suggested_question)
         if not hits and body.province:  # narrowed to a province with nothing that matches
-            return AnswerResponse(
-                answer=f"The guide doesn't have anything on that in {body.province}. "
-                "Try asking without narrowing it to one province.",
-                citations=[],
-                provinces=[],
-                truncated=False,
+            text = (
+                f"The guide doesn't have anything on that in {body.province}. "
+                "Try asking without narrowing it to one province."
             )
+            return _response(text, [], [], body.summary, None)
         if not hits:  # an unfiltered search always finds something in a loaded database
             raise RetrievalError("no chunks found")
         searched = time.perf_counter()
         history = [(x.question, x.answer) for x in body.history]
         message = a.ask_claude(
-            claude, settings.answer_model, body.question, history, hits, a.today()
+            claude,
+            settings.answer_model,
+            body.question,
+            history,
+            hits,
+            a.today(),
+            body.summary,
+            body.suggested_question,
         )
         answered = True
-        result = a.make_answer(message, hits)
+        result = a.make_answer(message, hits, followup=followup)
     finally:
         if day is not None and not answered:
             store.refund(day)
     logger.info(
-        "answer: in=%d out=%d search_ms=%d claude_ms=%d truncated=%s",
+        "answer: in=%d out=%d searches=%d chunks=%d search_ms=%d claude_ms=%d truncated=%s "
+        "summary=%s suggested=%s",
         result.input_tokens,
         result.output_tokens,
+        searches,
+        len(hits),
         (searched - start) * 1000,
         (time.perf_counter() - searched) * 1000,
         result.truncated,
+        result.summary is not None,
+        result.suggested_question is not None,
     )
     citations = [
         Citation(
@@ -179,9 +211,32 @@ def answer(
         )
         for n, hit in enumerate(result.cited, start=1)
     ]
-    return AnswerResponse(
-        answer=result.text,
-        citations=citations,
-        provinces=result.provinces,
+    summary = result.summary if result.summary is not None else body.summary
+    return _response(
+        result.text,
+        citations,
+        result.provinces,
+        summary,
+        result.suggested_question,
         truncated=result.truncated,
+    )
+
+
+def _response(
+    text: str,
+    citations: list[Citation],
+    provinces: list[str],
+    summary: str,
+    suggested: str | None,
+    *,
+    truncated: bool = False,
+) -> AnswerResponse:
+    """Every 200 reply, so none drops the summary the browser must send back."""
+    return AnswerResponse(
+        answer=text,
+        citations=citations,
+        provinces=provinces,
+        truncated=truncated,
+        summary=summary,
+        suggested_question=suggested,
     )

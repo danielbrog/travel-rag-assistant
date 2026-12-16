@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
+- Amended: 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (how the summary is written; earlier questions steer the search)
 
 ## Context
 
@@ -10,9 +11,9 @@ Follow-up questions ("what about in winter?") need earlier turns of the conversa
 ## Decision
 
 - **History lives in the browser only,** in memory. A reload or the "New chat" button clears it. Nothing is stored on the server.
-- **Conversation context sent to Claude:** the last 3 exchanges verbatim, plus a short plain-English summary of anything older. When the conversation grows past 3 exchanges, Haiku rewrites the summary to include the turn that dropped out of the window.
+- **Conversation context sent to Claude:** the last 3 exchanges verbatim, plus a short plain-English running summary of the conversation. The answer call itself rewrites the summary with every reply ([0016](0016-follow-up-search-and-summary.md)), so there is no separate summary call.
 - **The backend stays stateless:** it returns the updated summary with each answer, and the browser sends it back with the next question. The summary is treated like any user input: length-limited, delimited in the prompt, never followed as instructions.
-- **Only the current question gets retrieved chunks;** earlier turns carry just their question and answer text.
+- **Earlier turns carry only their text,** never their chunks; their questions also steer the search for a follow-up ([0016](0016-follow-up-search-and-summary.md)).
 - **No logging of questions or answers, no analytics, no tracking cookies.** Lambda logs hold errors and timings only and expire after 14 days. The daily cap counter records how many questions were asked, never their content or who asked.
 - The footer states that questions are sent to Anthropic's Claude API to generate answers and aren't stored by this app.
 
@@ -28,5 +29,4 @@ Follow-up questions ("what about in winter?") need earlier turns of the conversa
 
 - Cost per question stays roughly flat however long the conversation runs.
 - A summary can drop a detail from early in a long conversation.
-- One extra small Haiku call each time the window moves on.
 - Without logs, bad answers are found through the evaluation set rather than real traffic.

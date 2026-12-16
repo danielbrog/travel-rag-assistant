@@ -77,3 +77,8 @@ Without `--output` the report goes to the console; with it, Python writes it as 
 Then the summaries for the scored and regression groups, the R1 line, the out-of-scope questions' top similarity beside the scored questions' spread, and the median and slowest time. Times are from this machine, not the deployed app. The run exits 0 whatever the scores; it exits 1 only when the check fails, the database errors, or the review or report file can't be written (fix it and run again: a run takes seconds).
 
 It also writes a **review file** (default `data/processed/eval-review.toml`, outside git; `--review PATH` to change it): for each question its expected titles, `added_titles`, `not_found_titles` and an empty `changed_titles`. To change the expected articles, put `"+Title"` (add) or `"-Title"` (remove) in `changed_titles`; Claude applies them to `questions.toml` and the next run scores the new lists. The first runs and their results are in [retrieval-baseline.md](retrieval-baseline.md). Re-run the eval after any reload of the database.
+
+## Follow-ups
+
+The live check ([development guide](../development.md#the-live-check), [ADR 0016](../decisions/0016-follow-up-search-and-summary.md)) asks each question that lists expected articles after an unrelated question (a Banff, Vancouver or Toronto one from another province) and scores the first 8 chunks of the follow-up merge against the question alone. First run (2026-12-16, 2026-12-01 dump): combined searches only found 24 of 35 (MRR 0.52) against 31 of 35 (0.83) for the question alone; with the question alone added as the first search, 31 of 35 (0.83), the same as without the earlier question.
+
