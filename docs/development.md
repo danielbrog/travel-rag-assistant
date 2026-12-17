@@ -71,6 +71,7 @@ npm run format                  # Prettier: format everything (format:check only
 npm run build                   # production build; the site is in frontend/dist/travel-guide/browser/
 ```
 
+- **Using the chat:** start the database and the API too (see [Answers](#answers)), then enter `ACCESS_CODE` from `backend/.env` in the code field. The code is kept in memory only, so a reload asks for it again. A reply of "The guide isn't available right now" usually means the API answered 503 `not_configured`: `ACCESS_CODE` or `ANTHROPIC_API_KEY` is missing from `backend/.env`. How answers are shown and how errors map to messages: [ADR 0017](decisions/0017-chat-page-rendering-and-state.md).
 - **Talking to the backend:** `npm start` forwards every `/api/...` request to the API at `http://127.0.0.1:8000` (`proxy.conf.json`), so run uvicorn alongside it. In production CloudFront does the same from one address, so the page never needs CORS. Asking questions needs what [Answers](#answers) needs: the loaded database, `ANTHROPIC_API_KEY` and `ACCESS_CODE`. Restart `npm start` after changing `proxy.conf.json`.
 - **Install scripts:** npm 12 doesn't run packages' install scripts unless approved, so it skips those of `esbuild`, `lmdb`, `@parcel/watcher` and `msgpackr-extract`. Their prebuilt binaries come as separate optional packages, so the build works and nothing needs approving.
 - **Updates:** Dependabot opens one grouped pull request a month. Angular majors and TypeScript minors are left out: move those with `npx ng update @angular/core @angular/cli angular-eslint`.

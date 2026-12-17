@@ -1,0 +1,37 @@
+<form class="ask" (submit)="send($event)">
+  <label class="visually-hidden" for="question">Your question</label>
+  <textarea
+    #box
+    id="question"
+    rows="2"
+    [attr.maxlength]="maxLength"
+    placeholder="Ask about travelling in Canada…"
+    [value]="chat.draft()"
+    [disabled]="!chat.accessCode()"
+    (input)="chat.draft.set(box.value)"
+    (keydown.enter)="onEnter($event)"
+  ></textarea>
+  <button type="submit" [disabled]="!canSend()">Send</button>
+</form>
+
+@if (!chat.accessCode()) {
+  <form class="code" (submit)="submitCode($event, codeInput.value)">
+    <label for="access-code">Access code</label>
+    <div class="row">
+      <input #codeInput id="access-code" type="text" autocomplete="off" spellcheck="false" />
+      <button type="submit">Continue</button>
+    </div>
+    @if (chat.codeRejected()) {
+      <p class="warning" role="alert">{{ accessMessage }}</p>
+    }
+    <p class="hint">
+      The access code is in the project's
+      <a
+        href="https://github.com/danielbrog/travel-rag-assistant#readme"
+        target="_blank"
+        rel="noopener noreferrer"
+        >README<span class="visually-hidden"> (opens in a new tab)</span></a
+      >.
+    </p>
+  </form>
+}

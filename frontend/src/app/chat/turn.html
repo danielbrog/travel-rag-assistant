@@ -1,0 +1,36 @@
+<p class="question">{{ turn().question }}</p>
+
+@switch (turn().status) {
+  @case ('pending') {
+    <p class="status" role="status">Looking through the guide…</p>
+  }
+  @case ('done') {
+    <div class="answer">
+      @for (block of blocks(); track $index) {
+        @if (block.kind === 'paragraph') {
+          <p><app-inline-text [parts]="block.items[0]" [citations]="citations()" /></p>
+        } @else if (block.ordered) {
+          <ol>
+            @for (item of block.items; track $index) {
+              <li><app-inline-text [parts]="item" [citations]="citations()" /></li>
+            }
+          </ol>
+        } @else {
+          <ul>
+            @for (item of block.items; track $index) {
+              <li><app-inline-text [parts]="item" [citations]="citations()" /></li>
+            }
+          </ul>
+        }
+      }
+    </div>
+  }
+  @case ('error') {
+    <div class="warning" role="alert">
+      <p>{{ message() }}</p>
+      @if (retryable()) {
+        <button type="button" class="secondary" (click)="retryClicked.emit()">Try again</button>
+      }
+    </div>
+  }
+}

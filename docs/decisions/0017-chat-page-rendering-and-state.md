@@ -1,0 +1,41 @@
+# 0017. Chat page: rendering answers, state and errors
+
+- Status: Accepted
+- Date: 2026-12-17
+
+## Context
+
+The chat page shows text written by Claude from Wikivoyage chunks, which is visitor-influenced and must never become HTML ([0015](0015-answer-endpoint.md)). It also holds the conversation state the stateless backend needs back with each question ([0016](0016-follow-up-search-and-summary.md)), and it has to turn the endpoint's errors, and API Gateway's, into something a visitor can act on.
+
+## Decision
+
+1. **No markdown library.** A small parser (`chat/answer-parser.ts`) turns an answer into data: paragraphs, bullet and numbered lists, bold text, and `[n]` markers. Templates render it with text bindings only, so there is no `innerHTML` and no `bypassSecurityTrust*`. Anything else (headings, links, tags) shows as literal text. The prompt only asks for short lists and bold, and the backend already strips links and images.
+2. **Only `[n]` becomes a link**, and only when `citations[n-1]` exists and its URL starts with `https://en.wikivoyage.org/`. Links open in a new tab with `rel="noopener noreferrer"` and say so to screen readers. Citation fields are plain text.
+3. **Everything is held in memory.** The turns, the `summary` and `suggested_question` from the last reply, and the access code live in one service's signals. A reload or "New chat" forgets them (the code survives "New chat" but not a reload). Nothing goes to `localStorage`, `sessionStorage` or cookies ([0009](0009-session-history-and-privacy.md)). The `summary` is never shown.
+4. **History** is the last 3 answered exchanges, oldest first; failed questions are left out. A failed question keeps the summary and suggestion, so "Try again" sends the same context.
+5. **Errors map to fixed messages**, never the server's own text:
+
+   | Reply | Shown | Try again |
+   |---|---|---|
+   | 401 | The code field comes back with "That access code didn't work"; the question returns to the box | (re-enter code) |
+   | 429 `daily_limit` | "Today's question limit has been reached. It resets at midnight UTC." | No |
+   | 429 or 5xx with no `code` (API Gateway throttle, CloudFront error page) | "The guide has been used a lot recently. Try again soon." | Yes |
+   | 503 with a code, 500 `server_error`, or a 200 that isn't a reply | "The guide isn't available right now." | Yes |
+   | 422 | "That question couldn't be sent. Try rewording it." | No: a retry would send the same request |
+   | No reply in 28 seconds | "The answer took too long." | Yes |
+   | No connection | "Couldn't reach the guide." | Yes |
+
+   There are no automatic retries: each try may use one of the day's questions.
+6. **One question at a time.** Send is disabled while an answer is on its way, and the box takes at most 1,000 characters.
+
+## Alternatives considered
+
+- **`marked` with DOMPurify:** about 40–50 KB for features the prompt doesn't use, and it needs `innerHTML`, where one sanitizer setting decides whether model output can make links or images.
+- **Keeping the access code in `sessionStorage`:** survives a reload, but the chat itself doesn't, so asking again with an empty page is consistent. Chosen by Daniel, 2026-12-17.
+- **Automatic retry on 5xx:** could spend a visitor's share of the daily cap without them asking.
+
+## Consequences
+
+- Markdown the parser doesn't know (`#` headings, `_italics_`) shows its characters. If answers use it, extend the parser rather than switching to HTML.
+- A CloudFront 502 or 504 shows the "used a lot recently" message, as the contract says; slices 11 and 12 should check CloudFront errors carry no `code`.
+- Province chips, the sources list, the suggestion button and the "cut short" note build on this state (slice 10c).

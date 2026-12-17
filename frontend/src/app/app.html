@@ -1,8 +1,24 @@
-<main class="page">
-  <section class="intro">
-    <h1>Brog's Travel Guide</h1>
-    <p>Ask anything about travelling in Canada. Answers come from Wikivoyage, with sources.</p>
-  </section>
+@if (started()) {
+  <header class="bar">
+    <h1 class="brand">Brog's Travel Guide</h1>
+    <button type="button" class="secondary" (click)="newChat()">New chat</button>
+  </header>
+}
+
+<main class="page" [class.started]="started()">
+  @if (started()) {
+    <section #log class="log" role="log" aria-label="Conversation">
+      @for (turn of chat.turns(); track turn.id) {
+        <app-turn [turn]="turn" [last]="$last" (retryClicked)="chat.retry()" />
+      }
+    </section>
+  } @else {
+    <section class="intro">
+      <h1>Brog's Travel Guide</h1>
+      <p>Ask anything about travelling in Canada. Answers come from Wikivoyage, with sources.</p>
+    </section>
+  }
+  <app-composer class="composer" />
 </main>
 
 <footer class="footer">
@@ -13,19 +29,20 @@
   </p>
   <p>
     Travel information from
-    <a href="https://en.wikivoyage.org/" target="_blank" rel="noopener noreferrer">Wikivoyage</a>,
-    used under
+    <a href="https://en.wikivoyage.org/" target="_blank" rel="noopener noreferrer"
+      >Wikivoyage<span class="visually-hidden"> (opens in a new tab)</span></a
+    >, used under
     <a
       href="https://creativecommons.org/licenses/by-sa/4.0/"
       target="_blank"
       rel="noopener noreferrer"
-      >CC BY-SA 4.0</a
+      >CC BY-SA 4.0<span class="visually-hidden"> (opens in a new tab)</span></a
     >.
     <a
       href="https://github.com/danielbrog/travel-rag-assistant"
       target="_blank"
       rel="noopener noreferrer"
-      >Source code</a
+      >Source code<span class="visually-hidden"> (opens in a new tab)</span></a
     >
     under the MIT licence.
   </p>
