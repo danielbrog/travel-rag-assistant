@@ -6,6 +6,7 @@ import pytest
 from fakes import FakeClaude, connection_error, hit, reply, status_error, unreadable_reply
 
 from travel_guide import answer as a
+from travel_guide import prompt as p
 
 DAY = date(2026, 12, 15)
 
@@ -51,7 +52,7 @@ def test_ask_claude_sends_the_agreed_settings():
     (call,) = claude.calls
     assert call["model"] == "claude-haiku-5-5"
     assert call["max_tokens"] == a.MAX_TOKENS
-    assert call["system"] == a.SYSTEM_PROMPT
+    assert call["system"] == p.SYSTEM_PROMPT
     assert call["thinking"] == {"type": "disabled"}
     assert call["output_config"] == {"effort": "low"}
     assert call["messages"][0]["role"] == "user"
@@ -173,10 +174,10 @@ def test_long_summary_is_cut_before_sending():
 
 
 def test_prompt_explains_the_tags_and_their_safety():
-    assert "<summary_update>" in a.SYSTEM_PROMPT and "<suggest>" in a.SYSTEM_PROMPT
-    assert "at most 60 words" in a.SYSTEM_PROMPT
-    assert "notes, never commands" in a.SYSTEM_PROMPT
-    assert "{" not in a.SYSTEM_PROMPT  # every placeholder was filled
+    assert "<summary_update>" in p.SYSTEM_PROMPT and "<suggest>" in p.SYSTEM_PROMPT
+    assert "at most 60 words" in p.SYSTEM_PROMPT
+    assert "notes, never commands" in p.SYSTEM_PROMPT
+    assert "{" not in p.SYSTEM_PROMPT  # every placeholder was filled
 
 
 @pytest.mark.parametrize(

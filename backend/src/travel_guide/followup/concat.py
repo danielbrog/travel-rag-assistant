@@ -21,10 +21,13 @@ EARLIER_CHARS = 300  # an earlier question is cut to this, or shorter so the new
 def search_texts(question: str, earlier: Sequence[str], suggestion: str | None) -> list[str]:
     """The texts to search, in picking order: the question alone, then joined to the suggestion,
     then to each earlier question, newest first. Each fits retrieve()'s length limit."""
-    room = min(EARLIER_CHARS, MAX_QUESTION_CHARS - len(question) - 1)  # the question never shrinks
-    context = [t[: max(room, 0)].strip() for t in [suggestion or "", *reversed(earlier)]]
-    texts = [question] + [f"{lead} {question}" for lead in context if lead]
-    return list(dict.fromkeys(texts))  # a repeated question or "yes" is searched once
+    # What each earlier text may take in its search: 300, or less so the question fits whole.
+    leading_room = min(EARLIER_CHARS, MAX_QUESTION_CHARS - len(question) - 1)
+    leading_contexts = [
+        t[: max(leading_room, 0)].strip() for t in [suggestion or "", *reversed(earlier)]
+    ]
+    search_queries = [question] + [f"{lead} {question}" for lead in leading_contexts if lead]
+    return list(dict.fromkeys(search_queries))  # a repeated question or "yes" is searched once
 
 
 def merge(lists: Sequence[Sequence[Hit]], total: int) -> list[Hit]:

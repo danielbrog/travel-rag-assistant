@@ -24,6 +24,7 @@ from travel_guide.api.errors import ApiError
 from travel_guide.config import Settings, get_settings
 from travel_guide.db.connection import connect
 from travel_guide.followup import get_strategy
+from travel_guide.prompt import SUGGESTION_MAX_CHARS
 from travel_guide.retrieve import MAX_QUESTION_CHARS, Hit, RetrievalError, retrieve
 from travel_guide.vocabulary import province_named
 
@@ -47,7 +48,7 @@ class AnswerRequest(BaseModel):
     province: str | None = None  # set by a narrowing chip; any case or accents
     summary: str = Field(default="", max_length=a.SUMMARY_MAX_CHARS)  # from the last reply
     # From the last reply only, if it had one; a typed "yes" then searches for it.
-    suggested_question: str | None = Field(default=None, max_length=a.SUGGESTION_MAX_CHARS)
+    suggested_question: str | None = Field(default=None, max_length=SUGGESTION_MAX_CHARS)
 
     @field_validator("suggested_question")
     @classmethod
