@@ -5,6 +5,10 @@ import { Inline } from './answer-parser';
 /** Only Wikivoyage articles are linked, whatever a reply says. */
 const SOURCE_URL = /^https:\/\/en\.wikivoyage\.org\//;
 
+export function isWikivoyageUrl(url: string): boolean {
+  return SOURCE_URL.test(url);
+}
+
 /** One line of an answer: text, bold text and [n] links, set with textContent only (ADR 0017). */
 @Component({
   selector: 'app-inline-text',
@@ -26,6 +30,6 @@ export class InlineText {
 
   private source(n: number): Citation | null {
     const citation = this.citations()[n - 1];
-    return citation && SOURCE_URL.test(citation.url) ? citation : null;
+    return citation && isWikivoyageUrl(citation.url) ? citation : null;
   }
 }

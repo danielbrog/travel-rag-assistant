@@ -31,6 +31,32 @@
   overflow-wrap: anywhere;
 }
 
+.sources {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+.sources summary {
+  width: fit-content;
+  padding: 0.75rem 0; /* about a 44px tap target */
+  cursor: pointer;
+}
+
+.sources ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.sources li {
+  margin-bottom: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.sources .edited {
+  display: block; /* puts the date on its own line; the spans carry no separator */
+  font-size: 0.875rem;
+}
+
 .status {
   margin: 0;
   color: var(--muted);

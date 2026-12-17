@@ -135,4 +135,4 @@ A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs
 
 The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
 
-Still to come: the climate tool, tag activities and seasons, and in the front end the sources list with last-edited dates, the cut-short note, the suggested-question button and the narrowing chips.
+Still to come: the climate tool, tag activities and seasons, and in the front end the cut-short note, the suggested-question button and the narrowing chips.
