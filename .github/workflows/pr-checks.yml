@@ -77,4 +77,42 @@ jobs:
         if: failure()
         run: docker compose logs db
 
-  # Front-end and Terraform jobs are added by the slices that create those folders.
+  frontend:
+    name: Front end
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node from frontend/.nvmrc, the same major as local work.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Node 24 ships npm 11; install the npm that package.json's packageManager names, so the
+      # lockfile is read by the same npm that wrote it. Change both together.
+      - name: Use the pinned npm
+        run: npm install -g npm@12.2.3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      # The production build enforces the bundle size budgets in angular.json.
+      - name: Build
+        run: npm run build
+
+      - name: Tests
+        run: npm test -- --watch=false
+
+  # The Terraform job is added by the slice that creates infra/.

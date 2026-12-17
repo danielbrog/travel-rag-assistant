@@ -77,6 +77,8 @@ Exit code 5 from `pytest -m db` means no `db` tests were collected: report it as
 One at a time, from the project root:
 
 ```
+npm --prefix frontend run lint
+npm --prefix frontend run format:check
 npm --prefix frontend run build
 npm --prefix frontend test -- --watch=false
 ```

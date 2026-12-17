@@ -1,6 +1,6 @@
 # Developer guide
 
-How to set up, run and test Brog's Travel Guide on your own machine. Steps for ingest, the front end and the infrastructure are added here by the pull requests that build them.
+How to set up, run and test Brog's Travel Guide on your own machine. Steps for the infrastructure are added here by the pull requests that build them.
 
 ## Quick start
 
@@ -18,6 +18,7 @@ Then open http://localhost:8000/api/health, which should show `{"status":"ok"}`.
 ## What you need
 
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**: runs the Python backend. It installs Python 3.12 itself.
+- **[Node.js](https://nodejs.org/) 24 (24.15 or later) and npm 12**: build and run the Angular front end. On Windows: `winget install --id OpenJS.NodeJS.24`, then `npm install -g npm@12.2.3`. `frontend/.nvmrc` and `package.json` (`engines`, `packageManager`) say the same; CI installs the same npm, so the lockfile is always written and read by the same npm.
 - **[Docker Desktop](https://www.docker.com/products/docker-desktop/)**: runs the local database. On Windows it uses WSL 2:
   1. Check that virtualization is on: `(Get-CimInstance Win32_ComputerSystem).HypervisorPresent` in PowerShell should print `True`. (`Win32_Processor`'s `VirtualizationFirmwareEnabled` reads `False` once Windows runs its own hypervisor, even though virtualization is on, so don't go by that one.) If it's off, turn on Intel VT-x or AMD SVM in the BIOS.
   2. `wsl --install` (as administrator), then restart, unless `wsl --status` already shows `Default Version: 2`.
@@ -38,6 +39,12 @@ From `backend/`:
 uv sync                               # install Python 3.12 and the packages
 ```
 
+From `frontend/`:
+
+```
+npm ci                                # install the front-end packages from package-lock.json
+```
+
 ## Backend
 
 From `backend/`:
@@ -51,6 +58,22 @@ uv run ruff format .                            # format
 ```
 
 http://localhost:8000/api/health should show `{"status":"ok"}`, and http://localhost:8000/api/docs shows the API docs. The health check never touches the database.
+
+## Front end
+
+The Angular chat page lives in `frontend/` (Angular 22: standalone components, signals, no zone.js; tests run on Vitest). From `frontend/`:
+
+```
+npm start                       # the page at http://localhost:4200, reloading on every save
+npm test                        # unit tests, watching for changes (-- --watch=false runs once)
+npm run lint                    # ESLint (angular-eslint, with the template accessibility rules)
+npm run format                  # Prettier: format everything (format:check only checks)
+npm run build                   # production build; the site is in frontend/dist/travel-guide/browser/
+```
+
+- **Talking to the backend:** `npm start` forwards every `/api/...` request to the API at `http://127.0.0.1:8000` (`proxy.conf.json`), so run uvicorn alongside it. In production CloudFront does the same from one address, so the page never needs CORS. Asking questions needs what [Answers](#answers) needs: the loaded database, `ANTHROPIC_API_KEY` and `ACCESS_CODE`. Restart `npm start` after changing `proxy.conf.json`.
+- **Install scripts:** npm 12 doesn't run packages' install scripts unless approved, so it skips those of `esbuild`, `lmdb`, `@parcel/watcher` and `msgpackr-extract`. Their prebuilt binaries come as separate optional packages, so the build works and nothing needs approving.
+- **Updates:** Dependabot opens one grouped pull request a month. Angular majors and TypeScript minors are left out: move those with `npx ng update @angular/core @angular/cli angular-eslint`.
 
 ## Database
 
