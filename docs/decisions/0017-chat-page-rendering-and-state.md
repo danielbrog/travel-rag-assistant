@@ -10,7 +10,7 @@ The chat page shows text written by Claude from Wikivoyage chunks, which is visi
 ## Decision
 
 1. **No markdown library.** A small parser (`chat/answer-parser.ts`) turns an answer into data: paragraphs, bullet and numbered lists, bold text, and `[n]` markers. Templates render it with text bindings only, so there is no `innerHTML` and no `bypassSecurityTrust*`. Anything else (headings, links, tags) shows as literal text. The prompt only asks for short lists and bold, and the backend already strips links and images.
-2. **Only `[n]` becomes a link**, and only when `citations[n-1]` exists and its URL starts with `https://en.wikivoyage.org/`. Links open in a new tab with `rel="noopener noreferrer"` and say so to screen readers. Citation fields are plain text.
+2. **Only `[n]` becomes a link**, and only when `citations[n-1]` exists and its URL starts with `https://en.wikivoyage.org/`. Links open in a new tab with `rel="noopener noreferrer"` and say so to screen readers. Citation fields are plain text. The sources list under each answer (folded by default) follows the same rule: the article name links only to a Wikivoyage URL, and the last-edited date is shown in UTC so it never shifts a day. The `quote` field isn't shown yet.
 3. **Everything is held in memory.** The turns, the `summary` and `suggested_question` from the last reply, and the access code live in one service's signals. A reload or "New chat" forgets them (the code survives "New chat" but not a reload). Nothing goes to `localStorage`, `sessionStorage` or cookies ([0009](0009-session-history-and-privacy.md)). The `summary` is never shown.
 4. **History** is the last 3 answered exchanges, oldest first; failed questions are left out. A failed question keeps the summary and suggestion, so "Try again" sends the same context.
 5. **Errors map to fixed messages**, never the server's own text:
@@ -38,4 +38,4 @@ The chat page shows text written by Claude from Wikivoyage chunks, which is visi
 
 - Markdown the parser doesn't know (`#` headings, `_italics_`) shows its characters. If answers use it, extend the parser rather than switching to HTML.
 - A CloudFront 502 or 504 shows the "used a lot recently" message, as the contract says; slices 11 and 12 should check CloudFront errors carry no `code`.
-- Province chips, the sources list, the suggestion button and the "cut short" note build on this state (slice 10c).
+- Province chips, the suggestion button and the "cut short" note build on this state (slices 10d and 10e).
