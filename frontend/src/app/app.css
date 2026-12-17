@@ -1,0 +1,51 @@
+/* Mobile first: one column filling the screen, footer at the bottom. */
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 0 1rem env(safe-area-inset-bottom);
+}
+
+.page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: var(--max-width);
+  margin: 0 auto;
+}
+
+.intro {
+  text-align: center;
+}
+
+.intro h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+}
+
+.intro p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.footer {
+  width: 100%;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 1rem 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.footer p {
+  margin: 0.25rem 0;
+}
+
+@media (min-width: 48rem) {
+  .intro h1 {
+    font-size: 2.25rem;
+  }
+}

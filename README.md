@@ -37,7 +37,7 @@ When asking questions, a broad question will get a few suggestions and an offer 
 
 ## Running it locally
 
-It runs on your own machine with uv and Docker; the [developer guide](docs/development.md) has the setup and commands.
+It runs on your own machine with uv, Docker and Node.js; the [developer guide](docs/development.md) has the setup and commands.
 
 ## How it's built
 
