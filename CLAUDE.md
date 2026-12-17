@@ -69,7 +69,7 @@ Reasoning: ADR 0009.
 ## Layout
 
 - `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/followup/` decides which searches a follow-up runs and merges them (ADR 0016); `src/travel_guide/prompt.py` holds the system prompt, `src/travel_guide/answer.py` the Claude call and citation checks, `src/travel_guide/guards.py` the access code and daily cap, and `src/travel_guide/api/answer.py` the `POST /api/answer` route (ADR 0015); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
-- `frontend/`: the Angular chat page. `proxy.conf.json` forwards `/api` to the local backend during `npm start`.
+- `frontend/`: the Angular chat page. `src/app/api/answer-api.ts` calls `POST /api/answer`; `src/app/chat/` holds the conversation state (`chat.service.ts`), the answer parser, the error messages and the turn and composer components (ADR 0017). `proxy.conf.json` forwards `/api` to the local backend during `npm start`.
 - `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
 - `.githooks/pre-commit`: runs the secret scan on every commit.
@@ -135,4 +135,4 @@ A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs
 
 The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
 
-Still to come: the climate tool, tag activities and seasons, the chat itself in the front end.
+Still to come: the climate tool, tag activities and seasons, and in the front end the sources list with last-edited dates, the cut-short note, the suggested-question button and the narrowing chips.

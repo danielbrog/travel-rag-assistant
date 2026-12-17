@@ -1,0 +1,48 @@
+:host {
+  display: block;
+  margin: 1.25rem 0;
+  scroll-margin-top: 4.5rem; /* clear of the sticky bar when scrolled to */
+}
+
+.question {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 0.75rem auto;
+  padding: 0.5rem 0.875rem;
+  background: var(--bubble);
+  border: 1px solid var(--bubble-border);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answer p,
+.answer ul,
+.answer ol {
+  margin: 0 0 0.75rem;
+}
+
+.answer ul,
+.answer ol {
+  padding-left: 1.25rem;
+}
+
+.answer {
+  overflow-wrap: anywhere;
+}
+
+.status {
+  margin: 0;
+  color: var(--muted);
+}
+
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.warning p {
+  margin: 0;
+}
