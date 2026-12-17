@@ -1,11 +1,17 @@
 /* Global styles: colours, type and the full-height page. Component styles stay in each component. */
 
+/* Palette B: maple red leads, forest green supports, warm greys (Daniel, 2026-12-17). */
 :root {
-  --text: #1f2328;
-  --muted: #59636e;
-  --border: #d1d9e0;
-  --surface: #f6f8fa;
-  --accent: #0b5cad;
+  --text: #2a2622;
+  --muted: #635d55;
+  --border: #e3ded6;
+  --surface: #f7f5f1;
+  --accent: #a6192e; /* links, Send, favicon */
+  --green: #1f5f3f; /* province chips */
+  --bubble: #eef5f0; /* the visitor's questions */
+  --bubble-border: #cfe0d4;
+  --warning: #93370d; /* error and limit messages: amber, so they never look like a red button */
+  --warning-bg: #fffaeb;
   --radius: 12px;
   --max-width: 42rem;
 
