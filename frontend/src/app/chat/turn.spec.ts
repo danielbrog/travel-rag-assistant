@@ -89,7 +89,7 @@ describe('TurnView', () => {
     expect(el.querySelector('[role=status]')?.textContent).toContain('Looking through the guide');
   });
 
-  it('offers Try again on the last turn, but not for the daily limit', async () => {
+  it('offers Try again on the last turn, but not for the daily limit or a rejected request', async () => {
     const busy = await render({ id: 1, question: 'q', status: 'error', error: 'busy' });
     expect(busy.textContent).toContain('used a lot recently');
     expect(busy.querySelector('button')?.textContent).toContain('Try again');
@@ -98,7 +98,22 @@ describe('TurnView', () => {
     expect(limit.textContent).toContain('resets at midnight UTC');
     expect(limit.querySelector('button')).toBeNull();
 
-    const older = await render({ id: 3, question: 'q', status: 'error', error: 'busy' }, false);
+    const rejected = await render({ id: 3, question: 'q', status: 'error', error: 'invalid' });
+    expect(rejected.textContent).toContain('Try rewording it');
+    expect(rejected.querySelector('button')).toBeNull();
+
+    const older = await render({ id: 4, question: 'q', status: 'error', error: 'busy' }, false);
     expect(older.querySelector('button')).toBeNull();
+  });
+
+  it('announces a Try again click to the page', async () => {
+    const fixture = TestBed.createComponent(TurnView);
+    fixture.componentRef.setInput('turn', { id: 1, question: 'q', status: 'error', error: 'busy' });
+    fixture.componentRef.setInput('last', true);
+    let clicks = 0;
+    fixture.componentInstance.retryClicked.subscribe(() => clicks++);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+    expect(clicks).toBe(1);
   });
 });

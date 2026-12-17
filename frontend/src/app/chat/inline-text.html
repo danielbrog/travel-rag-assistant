@@ -1,7 +1,8 @@
 <!-- Every part is an element, so the template's line breaks add no spaces between them.
      The visible [n] stays in the link's name for voice control; the article follows for screen readers. -->
-@for (part of parts(); track $index) {
-  @if (part.kind === 'cite' && source(part.n); as src) {
+@for (piece of pieces(); track $index) {
+  @let part = piece.part;
+  @if (piece.source; as src) {
     <a class="cite" [href]="src.url" target="_blank" rel="noopener noreferrer"
       ><span [textContent]="part.text"></span
       ><span

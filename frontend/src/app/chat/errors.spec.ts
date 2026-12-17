@@ -25,9 +25,10 @@ describe('classifyError', () => {
     });
   }
 
-  it('offers a retry except for the daily limit and a wrong code', () => {
+  it('offers a retry except for the daily limit, a wrong code and a rejected request', () => {
     expect(canRetry('dailyLimit')).toBe(false);
     expect(canRetry('access')).toBe(false);
+    expect(canRetry('invalid')).toBe(false);
     expect(canRetry('busy')).toBe(true);
     expect(canRetry('timeout')).toBe(true);
   });

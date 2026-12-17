@@ -14,7 +14,8 @@ import { ERROR_MESSAGES, canRetry } from './errors';
 export class TurnView {
   readonly turn = input.required<Turn>();
   readonly last = input(false);
-  readonly retry = output();
+  /** Try again was clicked; the page decides what to do (it calls ChatService.retry). */
+  readonly retryClicked = output();
 
   protected readonly blocks = computed(() => {
     const reply = this.turn().reply;

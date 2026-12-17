@@ -14,9 +14,13 @@ export const ERROR_MESSAGES: Record<ErrorKind, string> = {
   offline: "Couldn't reach the guide. Check your connection and try again.",
 };
 
-/** Retrying is always the visitor's choice: each try may use one of the day's questions. */
+/**
+ * Retrying is always the visitor's choice: each try may use one of the day's questions. Not
+ * offered when the same request can't succeed: the daily limit, a wrong code (the code field
+ * comes back instead) and a rejected request (a retry would send it unchanged).
+ */
 export function canRetry(kind: ErrorKind): boolean {
-  return kind !== 'dailyLimit' && kind !== 'access';
+  return kind !== 'dailyLimit' && kind !== 'access' && kind !== 'invalid';
 }
 
 export function classifyError(err: unknown): ErrorKind {

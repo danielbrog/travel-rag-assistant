@@ -21,7 +21,7 @@ The chat page shows text written by Claude from Wikivoyage chunks, which is visi
    | 429 `daily_limit` | "Today's question limit has been reached. It resets at midnight UTC." | No |
    | 429 or 5xx with no `code` (API Gateway throttle, CloudFront error page) | "The guide has been used a lot recently. Try again soon." | Yes |
    | 503 with a code, 500 `server_error`, or a 200 that isn't a reply | "The guide isn't available right now." | Yes |
-   | 422 | "That question couldn't be sent." | Yes |
+   | 422 | "That question couldn't be sent. Try rewording it." | No: a retry would send the same request |
    | No reply in 28 seconds | "The answer took too long." | Yes |
    | No connection | "Couldn't reach the guide." | Yes |
 

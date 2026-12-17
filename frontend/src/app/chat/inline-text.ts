@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Citation } from '../api/answer-api';
 import { Inline } from './answer-parser';
 
@@ -16,7 +16,15 @@ export class InlineText {
   readonly parts = input.required<Inline[]>();
   readonly citations = input.required<Citation[]>();
 
-  protected source(n: number): Citation | null {
+  /** Each part with its checked source: a cite links only when its URL is a Wikivoyage article. */
+  protected readonly pieces = computed(() =>
+    this.parts().map((part) => ({
+      part,
+      source: part.kind === 'cite' ? this.source(part.n) : null,
+    })),
+  );
+
+  private source(n: number): Citation | null {
     const citation = this.citations()[n - 1];
     return citation && SOURCE_URL.test(citation.url) ? citation : null;
   }

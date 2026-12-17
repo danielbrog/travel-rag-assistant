@@ -29,7 +29,7 @@
     <div class="warning" role="alert">
       <p>{{ message() }}</p>
       @if (retryable()) {
-        <button type="button" class="secondary" (click)="retry.emit()">Try again</button>
+        <button type="button" class="secondary" (click)="retryClicked.emit()">Try again</button>
       }
     </div>
   }
