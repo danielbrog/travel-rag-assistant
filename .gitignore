@@ -88,6 +88,8 @@ data/raw/
 *.tfstate.*
 *.tfvars
 *.tfvars.json
+# Backend settings (state bucket name, region); s3.tfbackend.example stays committed
+*.tfbackend
 *.tfplan
 crash.log
 crash.*.log

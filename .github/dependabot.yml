@@ -35,5 +35,17 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
-  # Added by the slices that create each part:
-  #   terraform (infra/), docker (backend/ image)
+  # Terraform providers: monthly, one grouped PR. AWS provider majors are upgraded by hand,
+  # since they can change resources.
+  - package-ecosystem: terraform
+    directory: /infra
+    schedule:
+      interval: monthly
+    groups:
+      terraform:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "hashicorp/aws"
+        update-types: ["version-update:semver-major"]
+
+  # Added by the slice that creates it: docker (backend/ image)

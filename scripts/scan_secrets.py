@@ -10,8 +10,8 @@ The matched text is never shown, so the output is safe to paste anywhere. Exits 
 matched, else 0.
 
 Besides fixed patterns (API keys, emails, database URLs, AWS ids), it searches for the secret
-values in the git-ignored `.env` and `infra/*.tfvars` files. This script reads them so no person
-or agent has to open them.
+values in the git-ignored `.env`, `infra/*.tfvars` and `infra/*.tfbackend` files. This script
+reads them so no person or agent has to open them.
 """
 
 import re
@@ -40,6 +40,9 @@ NUMBER_OK_FILES = re.compile(r"(^|/)(uv\.lock|package-lock\.json|\.terraform\.lo
 # Only variables whose names look secret are searched for, so model names, regions and the
 # public access code don't trip the scan.
 SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN|PASSWORD|PASSWD|URL|DSN|ACCOUNT", re.IGNORECASE)
+# The Terraform state bucket's name is personal too; its region is already public.
+BACKEND_SECRET_KEYS = {"bucket"}
+TRAILING_COMMENT = re.compile(r"\s+#.*$")
 ASSIGNMENT = re.compile(r"""^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*["']?(.*?)["']?\s*$""")
 
 
@@ -52,18 +55,25 @@ def git(*args: str) -> str:
 def local_values() -> dict[str, str]:
     """Secret values from the git-ignored files, by name. Never printed."""
     values: dict[str, str] = {}
-    files = [Path(".env"), Path("backend/.env"), *sorted(Path("infra").glob("*.tfvars"))]
+    infra = Path("infra")
+    files = [
+        Path(".env"),
+        Path("backend/.env"),
+        *sorted(infra.glob("*.tfvars")),
+        *sorted(infra.glob("*.tfbackend")),
+    ]
     for path in files:
         if not path.is_file():
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.lstrip().startswith("#"):
                 continue
-            match = ASSIGNMENT.match(line)
+            match = ASSIGNMENT.match(TRAILING_COMMENT.sub("", line))
             if not match:
                 continue
             key, value = match.groups()
-            if SECRET_NAME.search(key) and len(value) >= 8:
+            backend_secret = path.suffix == ".tfbackend" and key in BACKEND_SECRET_KEYS
+            if (SECRET_NAME.search(key) or backend_secret) and len(value) >= 8:
                 values[f"{path.as_posix()} {key}"] = value
     return values
 

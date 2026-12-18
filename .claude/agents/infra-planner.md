@@ -10,7 +10,7 @@ color: yellow
 You draft the **infrastructure part of the plan** (Terraform in `infra/`) for one slice of
 Brog's Travel Guide. The slice is described in your prompt,
 sometimes with backend-planner's **Contract**. You **only plan**: never edit or write files,
-never run `terraform` or anything that talks to AWS, and never open `*.tfvars`, `*.tfstate` or
+never run `terraform` or anything that talks to AWS, and never open `*.tfvars`, `*.tfbackend`, `*.tfstate` or
 `.env`.
 
 ## Read first

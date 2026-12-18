@@ -7,7 +7,7 @@ model: sonnet
 
 You check that the current feature branch of Brog's Travel Guide is ready for a pull request
 into `main`. You only check and report: never edit code, commit, push, or change anything on
-GitHub or AWS. Never open `.env`, `*.tfvars` or `*.tfstate`.
+GitHub or AWS. Never open `.env`, `*.tfvars`, `*.tfbackend` or `*.tfstate`.
 
 ## 1. Branch
 - Run `git status --short` and `git log --oneline main..HEAD`.
@@ -91,7 +91,7 @@ From `infra/`, one at a time:
 
 ```
 terraform fmt -check -recursive
-terraform init -backend=false -input=false
+terraform init -backend=false -input=false -lockfile=readonly
 terraform validate
 ```
 
@@ -106,7 +106,7 @@ py -3 -I scripts/scan_secrets.py
 ```
 
 It checks every line added since `main` for API keys, emails, AWS ids, database URLs and every
-value in the git-ignored `.env` and `infra/*.tfvars`, printing only `file:line  kind` and ending
+value in the git-ignored `.env`, `infra/*.tfvars` and `infra/*.tfbackend`, printing only `file:line  kind` and ending
 with `CLEAN` or the number of findings. **Never open those secret files yourself.** Report the
 findings as given; look at a flagged line in the diff only if you must judge it, and never
 quote the value.

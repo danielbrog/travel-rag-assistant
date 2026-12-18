@@ -22,7 +22,7 @@ One sign-in with MFA, and short-lived CLI credentials instead of access keys on 
 
 ```powershell
 winget install -e --id Amazon.AWSCLI       # AWS CLI v2
-winget install -e --id Hashicorp.Terraform # 1.10 or later, for S3-native state locking
+winget install -e --id Hashicorp.Terraform # 1.11 or later, for S3-native state locking
 aws configure sso                          # session [sso-session-name], region [region], profile [profile-name]
 ```
 
@@ -43,4 +43,33 @@ aws s3api create-bucket --bucket [state-bucket-name] --region [region] --create-
 aws s3api put-bucket-versioning --bucket [state-bucket-name] --versioning-configuration Status=Enabled
 ```
 
-(In `us-east-1`, leave out `--create-bucket-configuration`.) The state holds no secret values and is never committed.
+(In `us-east-1`, leave out `--create-bucket-configuration`.) The state holds no secret values (it will hold the budget alert email), stays in the private bucket and is never committed.
+
+## 5. Terraform: first run
+
+The Terraform in `infra/` reads your own values from two git-ignored files, copied from the committed examples:
+
+- `s3.tfbackend`: the state bucket from step 4 and its region. A backend can't read variables, so `terraform init` takes this file.
+- `terraform.tfvars`: the app's `[region]` and the email that receives the budget alerts.
+
+Sign in and check the account as in section 3, then:
+
+```powershell
+cd infra
+Copy-Item s3.tfbackend.example s3.tfbackend           # fill in [state-bucket-name] and [region]
+Copy-Item terraform.tfvars.example terraform.tfvars   # fill in [region] and your email
+terraform init "-backend-config=s3.tfbackend"   # quoted: PowerShell splits flags with a dot
+terraform providers lock -platform=linux_amd64 -platform=windows_amd64   # once; commit .terraform.lock.hcl
+terraform plan
+terraform apply                       # shows the plan again and asks for "yes"
+```
+
+- **`init` fails with AccessDenied:** usually the wrong profile or an expired sign-in. Run `aws sso login` again and check `AWS_PROFILE`.
+- **`plan` shows the email as `(sensitive value)`,** so check it in `terraform.tfvars` by hand once.
+- **What it creates:** one AWS Budgets budget of $5 a month (free), emailing you when actual spend passes $5 and when AWS forecasts the month will. It counts gross spend, so credits can't hide usage. It covers AWS only: Claude is capped by the Anthropic console spending limit, and Neon bills separately. The forecast email needs about 5 weeks of billing history before it can fire.
+
+The lock file pins the exact provider version for both Windows and CI, which checks it strictly. After a provider upgrade (a Dependabot PR or `terraform init -upgrade`), refresh it the same way:
+
+```powershell
+terraform providers lock -platform=linux_amd64 -platform=windows_amd64
+```

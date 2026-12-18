@@ -70,7 +70,7 @@ Reasoning: ADR 0009.
 
 - `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/followup/` decides which searches a follow-up runs and merges them (ADR 0016); `src/travel_guide/prompt.py` holds the system prompt, `src/travel_guide/answer.py` the Claude call and citation checks, `src/travel_guide/guards.py` the access code and daily cap, and `src/travel_guide/api/answer.py` the `POST /api/answer` route (ADR 0015); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
 - `frontend/`: the Angular chat page. `src/app/api/answer-api.ts` calls `POST /api/answer`; `src/app/chat/` holds the conversation state (`chat.service.ts`), the answer parser, the error messages, the province-chip question rule (`narrow-question.ts`) and the turn and composer components (ADR 0017). `proxy.conf.json` forwards `/api` to the local backend during `npm start`.
-- `infra/`: Terraform for AWS. Example settings go in `terraform.tfvars.example`; real `*.tfvars` are git-ignored.
+- `infra/`: Terraform for AWS, one file per purpose (`versions.tf`, `budget.tf`, …). Example settings go in `terraform.tfvars.example` and `s3.tfbackend.example`; the real `*.tfvars` and `*.tfbackend` (state bucket and region) are git-ignored.
 - `scripts/`: helper scripts, including `scan_secrets.py`.
 - `.githooks/pre-commit`: runs the secret scan on every commit.
 - `.github/`: CI (`workflows/pr-checks.yml`), the PR template, Dependabot.
@@ -97,7 +97,7 @@ Reasoning: ADR 0009.
 
 ## Secrets and safety
 
-- **Never open, print or search `.env`, `*.tfvars` or `*.tfstate`.** Config comes from env vars, documented in `backend/.env.example` and `infra/terraform.tfvars.example`. `py -3 -I scripts/scan_secrets.py` reads the real files for you and reports only `file:line  kind`.
+- **Never open, print or search `.env`, `*.tfvars`, `*.tfbackend` or `*.tfstate`.** Config comes from env vars, documented in `backend/.env.example`, `infra/terraform.tfvars.example` and `infra/s3.tfbackend.example`. `py -3 -I scripts/scan_secrets.py` reads the real files for you and reports only `file:line  kind`.
 - `.githooks/pre-commit` runs that scan on every commit (turn it on per clone with `git config core.hooksPath .githooks`). Never skip it with `--no-verify`.
 - **Never stage or commit** `plans/`, `*.local.md`, `.mcp.json` or `.claude/settings.local.json`. They are private and git-ignored. `CLAUDE.md` and the rest of `.claude/` are part of the repo.
 - Keep the AWS account id, API keys, database URLs and Daniel's email out of code, commits, PRs and screenshots.
@@ -129,6 +129,13 @@ Front end, from `frontend/` (Node 24, npm 12):
 - `npm start`: run the page at `http://localhost:4200`, forwarding `/api` to the backend at `127.0.0.1:8000`
 - `npm test -- --watch=false`: run the unit tests once (`npm test` watches)
 - `npm run lint`, `npm run format:check` (`npm run format` fixes) and `npm run build`
+
+Terraform, from `infra/` (Terraform 1.11 or later; first-run steps in `docs/deployment.md`):
+
+- `terraform fmt -recursive`: format (`-check` only reports, as CI does)
+- `terraform init -backend=false` then `terraform validate`: check the code without AWS
+- `terraform providers lock -platform=linux_amd64 -platform=windows_amd64`: refresh `.terraform.lock.hcl` for both CI and Windows after a provider change
+- `terraform init "-backend-config=s3.tfbackend"` (quoted in PowerShell), `terraform plan`, `terraform apply`: Daniel only, signed in with `AWS_PROFILE`
 
 Backend deploy contract: every route carries the `/api` prefix; in Lambda, uvicorn listens on port 8080 with `AWS_LWA_READINESS_CHECK_PATH=/api/health`, and `AWS_LWA_REMOVE_BASE_PATH` stays unset. `/api/health` is liveness only (no database, no Claude).
 

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
+- Amended: 2026-12-18 (partial backend configuration)
 
 ## Context
 
@@ -29,3 +30,7 @@ Manage AWS infrastructure with Terraform in `infra/`:
 - One declarative tool covers every AWS resource, and the same approach carries over to other clouds.
 - `terraform plan` gives a reviewable diff for infrastructure, like a PR for code.
 - Secret values never appear in Terraform code, variables or state. State and `*.tfvars` still stay out of git, since state holds resource details; variables are documented in `terraform.tfvars.example`.
+
+## Amendment (2026-12-18)
+
+The state bucket's name and region are personal values, so they stay out of the repository: the `backend "s3"` block in `infra/versions.tf` holds only the key, encryption and locking, and the bucket and region come from a git-ignored `infra/s3.tfbackend` passed at `terraform init -backend-config=s3.tfbackend` (a backend block can't read variables). The region the app runs in is likewise a variable set in the git-ignored `terraform.tfvars`. The committed `*.example` files show the shape, and the secret scan flags the real bucket name if it is ever added to a committed file.
