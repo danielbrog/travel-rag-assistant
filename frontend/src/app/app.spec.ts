@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { ChatService } from './chat/chat.service';
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -86,6 +87,51 @@ describe('App', () => {
     expect($('[role=log]')).toBeNull();
     expect($('.intro h1').textContent).toBe("Brog's Travel Guide");
     expect(document.activeElement?.id).toBe('question');
+  });
+
+  it('asks a clicked suggestion at once, leaving a half-typed question in the box', async () => {
+    await enterCode('open-sesame');
+    await type('Skiing there?');
+    http.expectOne('/api/answer').flush({
+      answer: 'Did you mean skiing near Banff?',
+      citations: [],
+      provinces: [],
+      truncated: false,
+      summary: 's1',
+      suggested_question: 'Where can I ski near Banff?',
+    });
+    await fixture.whenStable();
+    const box = $<HTMLTextAreaElement>('#question');
+    box.value = 'half typed';
+    box.dispatchEvent(new Event('input'));
+
+    // Without a code (after a rejected one, say) the button hides rather than doing nothing.
+    const chat = TestBed.inject(ChatService);
+    chat.accessCode.set(null);
+    await fixture.whenStable();
+    expect($('button.suggestion')).toBeNull();
+    chat.setAccessCode('open-sesame');
+    await fixture.whenStable();
+
+    $<HTMLButtonElement>('button.suggestion').click();
+    const req = http.expectOne('/api/answer');
+    expect(req.request.body).toEqual({
+      question: 'Where can I ski near Banff?',
+      history: [{ question: 'Skiing there?', answer: 'Did you mean skiing near Banff?' }],
+      summary: 's1',
+    });
+    await fixture.whenStable();
+    // The newer turn is now the last, so the old suggestion is gone.
+    expect($('button.suggestion')).toBeNull();
+    expect(box.value).toBe('half typed');
+    req.flush({
+      answer: 'Sunshine Village.',
+      citations: [],
+      provinces: [],
+      truncated: false,
+      summary: 's2',
+      suggested_question: null,
+    });
   });
 
   it('says in the footer where questions go and that they are not stored', () => {

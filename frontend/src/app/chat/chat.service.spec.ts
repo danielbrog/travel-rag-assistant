@@ -74,6 +74,16 @@ describe('ChatService', () => {
     expect(ask('next', reply('a6')).body).toMatchObject({ summary: 'Banff: hikes, June' });
   });
 
+  it('leaves the suggestion out when the question is the suggestion itself', () => {
+    ask('Skiing there?', reply('a1', { summary: 's1', suggested_question: 'Ski in Banff?' }));
+    const request = ask('Ski in Banff?', reply('a2'));
+    expect(request.body).toEqual({
+      question: 'Ski in Banff?',
+      history: [{ question: 'Skiing there?', answer: 'a1' }],
+      summary: 's1',
+    });
+  });
+
   it('keeps the context after a failure, leaves the failed turn out, and retries it', () => {
     ask('q1', reply('a1', { summary: 's1' }));
     chat.send('q2');
@@ -143,6 +153,11 @@ describe('ChatService', () => {
     ['null', null],
     ['no citations', { ...reply('a'), citations: undefined }],
     ['no summary', { ...reply('a'), summary: undefined }],
+    ['no truncated flag', { ...reply('a'), truncated: undefined }],
+    ['a truncated flag that is not true or false', { ...reply('a'), truncated: 'yes' }],
+    // The backend always sends the field, as null when there is no suggestion.
+    ['no suggestion field', { ...reply('a'), suggested_question: undefined }],
+    ['a suggestion that is not text', { ...reply('a'), suggested_question: 5 }],
   ];
   for (const [name, body] of notReplies) {
     it(`treats a 200 with ${name} as the guide being unavailable`, () => {
