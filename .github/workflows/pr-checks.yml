@@ -115,4 +115,31 @@ jobs:
       - name: Tests
         run: npm test -- --watch=false
 
-  # The Terraform job is added by the slice that creates infra/.
+  # Checks the Terraform code only: no AWS credentials, no state, never plan or apply.
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only 1.17 patch releases float; move the minor on purpose. versions.tf only sets the
+      # floor (1.11, for state locking).
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "~> 1.17.0"
+          terraform_wrapper: false
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      # No backend: no bucket, no credentials. readonly fails if .terraform.lock.hcl lacks the
+      # linux_amd64 hashes instead of quietly adding them.
+      - name: Install providers
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate
+        run: terraform validate

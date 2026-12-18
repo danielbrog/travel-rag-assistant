@@ -1,0 +1,5 @@
+# Copy to s3.tfbackend (git-ignored) and fill in the state bucket made by hand
+# (docs/deployment.md, section 4). Used by: terraform init "-backend-config=s3.tfbackend"
+
+bucket = "[state-bucket-name]"
+region = "[region]"

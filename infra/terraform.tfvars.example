@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (git-ignored) and fill in your own values.
+
+aws_region         = "[region]"                # your Neon database's region
+budget_alert_email = "you+travel@example.com"  # receives the $5 budget alerts

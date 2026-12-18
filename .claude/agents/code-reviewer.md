@@ -12,8 +12,8 @@ decision records in `docs/decisions/` first: they hold the design and its rules.
 decides what to act on; your job is to give him clear, evidence-based findings to triage.
 
 You **only report**: never edit, write, commit, push, or run anything but read-only git
-commands (`git diff`, `git log`, `git show`, `git status`). Never open `.env`, `*.tfvars` or
-`*.tfstate`.
+commands (`git diff`, `git log`, `git show`, `git status`). Never open `.env`, `*.tfvars`,
+`*.tfbackend` or `*.tfstate`.
 
 If you are given the approved plan, also check the code matches it and `CLAUDE.md`, and report
 anything left out or done differently.

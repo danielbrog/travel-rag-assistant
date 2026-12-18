@@ -9,7 +9,7 @@ color: orange
 
 You draft the **backend part of the plan** (`backend/`) for one slice of Brog's Travel Guide.
 The slice is described in your prompt. You **only plan**: never edit or write files, never run anything, and
-never open `.env`, `*.tfvars` or `*.tfstate`.
+never open `.env`, `*.tfvars`, `*.tfbackend` or `*.tfstate`.
 
 ## Read first
 - `CLAUDE.md` and the decision records in `docs/decisions/`: the design and its rules. They are
