@@ -75,6 +75,7 @@ Reasoning: ADR 0009.
 - `.githooks/pre-commit`: runs the secret scan on every commit.
 - `.github/`: CI (`workflows/pr-checks.yml`), the PR template, Dependabot.
 - `docs/development.md`: the developer guide; all local setup and commands live here (the README only links to it).
+- `docs/deployment.md`: the deployment guide; the AWS account, CLI sign-in, state bucket, and the plan/apply and DNS steps, which Daniel runs by hand.
 - `docs/decisions/`: decision records, one per significant design choice.
 - `docs/eval/`: how the retrieval eval works, and its results.
 - `.claude/`: the agents (planners, reviewers, release-checker), the `/slice` skill and permission settings.

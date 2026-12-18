@@ -1,6 +1,6 @@
 # Developer guide
 
-How to set up, run and test Brog's Travel Guide on your own machine. Steps for the infrastructure are added here by the pull requests that build them.
+How to set up, run and test Brog's Travel Guide on your own machine. Deploying to AWS (the account, Terraform, the site) is in the [deployment guide](deployment.md).
 
 ## Quick start
 
