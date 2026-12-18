@@ -9,6 +9,7 @@ import {
   MAX_QUESTION_CHARS,
 } from '../api/answer-api';
 import { ErrorKind, classifyError } from './errors';
+import { inProvince } from './narrow-question';
 
 export interface Turn {
   id: number;
@@ -16,6 +17,13 @@ export interface Turn {
   status: 'pending' | 'done' | 'error';
   reply?: AnswerReply;
   error?: ErrorKind;
+  /** Set on a turn asked through a province chip: the province, and the broad turn it replaces. */
+  narrows?: Narrows;
+}
+
+export interface Narrows {
+  province: string;
+  from: number;
 }
 
 /** Printable ASCII only: anything else can't go in an HTTP header. */
@@ -49,14 +57,15 @@ export class ChatService {
     return ok;
   }
 
-  send(text: string): void {
+  send(text: string, narrows?: Narrows): void {
     const question = text.trim().slice(0, MAX_QUESTION_CHARS);
     const code = this.accessCode();
     if (!question || !code || this.pending()) return;
 
-    const request = this.request(question);
+    const request = this.request(question, narrows);
     const id = this.nextId++;
-    this.turns.update((turns) => [...turns, { id, question, status: 'pending' }]);
+    const turn: Turn = { id, question, status: 'pending', ...(narrows && { narrows }) };
+    this.turns.update((turns) => [...turns, turn]);
     this.inFlight = this.api.ask(request, code).subscribe({
       next: (reply) => {
         this.summary = reply.summary;
@@ -73,7 +82,19 @@ export class ChatService {
     const last = this.turns().at(-1);
     if (last?.status !== 'error') return;
     this.turns.update((turns) => turns.slice(0, -1));
-    this.send(last.question);
+    this.send(last.question, last.narrows);
+  }
+
+  /**
+   * A province chip: asks the latest broad question again for one province (ADR 0017). The broad
+   * turn stays on screen but leaves the history; the filter applies to this question only.
+   */
+  narrow(province: string): void {
+    const last = this.turns().at(-1);
+    if (last?.status !== 'done' || last.narrows || !last.reply?.provinces.includes(province)) {
+      return;
+    }
+    this.send(inProvince(last.question, province), { province, from: last.id });
   }
 
   newChat(): void {
@@ -84,14 +105,23 @@ export class ChatService {
     this.suggestion = null;
   }
 
-  private request(question: string): AnswerRequest {
+  private request(question: string, narrows?: Narrows): AnswerRequest {
+    // Broad turns replaced by a chip turn that answered from sources (not one that failed, or
+    // found nothing in that province), plus the one this request replaces.
+    const replaced = new Set(
+      this.turns().flatMap((t) => (t.narrows && t.reply?.citations.length ? [t.narrows.from] : [])),
+    );
+    if (narrows) replaced.add(narrows.from);
     const history = this.turns()
       .flatMap((t) =>
-        t.status === 'done' && t.reply ? [{ question: t.question, answer: t.reply.answer }] : [],
+        t.status === 'done' && t.reply && !replaced.has(t.id)
+          ? [{ question: t.question, answer: t.reply.answer }]
+          : [],
       )
       .slice(-MAX_HISTORY)
       .map((x) => ({ ...x, answer: x.answer.slice(0, MAX_HISTORY_ANSWER_CHARS) }));
     const request: AnswerRequest = { question, history, summary: this.summary };
+    if (narrows) request.province = narrows.province;
     // A clicked suggestion is the question itself: echoing it too would make the backend run a
     // duplicate "suggestion + question" search (ADR 0016).
     if (this.suggestion && this.suggestion.trim() !== question) {

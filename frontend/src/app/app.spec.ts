@@ -125,6 +125,41 @@ describe('App', () => {
     });
   });
 
+  it('asks again for one province when a chip is clicked', async () => {
+    await enterCode('open-sesame');
+    await type('Where can I see Northern Lights?');
+    http.expectOne('/api/answer').flush({
+      answer: 'In several provinces.',
+      citations: [],
+      provinces: ['Yukon', 'Alberta'],
+      truncated: false,
+      summary: 's1',
+      suggested_question: null,
+    });
+    await fixture.whenStable();
+
+    $<HTMLButtonElement>('button.chip').click();
+    const req = http.expectOne('/api/answer');
+    expect(req.request.body).toEqual({
+      question: 'Where can I see Northern Lights in Yukon?',
+      history: [],
+      summary: 's1',
+      province: 'Yukon',
+    });
+    await fixture.whenStable();
+    // The broad question stays on screen; its chips go once the new question is on its way.
+    expect($('[role=log]').textContent).toContain('In several provinces.');
+    expect($('button.chip')).toBeNull();
+    req.flush({
+      answer: 'Whitehorse.',
+      citations: [],
+      provinces: ['Yukon'],
+      truncated: false,
+      summary: 's2',
+      suggested_question: null,
+    });
+  });
+
   it('says in the footer where questions go and that they are not stored', () => {
     const footer = $('footer').textContent ?? '';
     expect(footer).toContain("Anthropic's Claude API");

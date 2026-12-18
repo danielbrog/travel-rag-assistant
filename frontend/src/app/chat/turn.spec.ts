@@ -202,6 +202,58 @@ describe('TurnView', () => {
     });
   });
 
+  describe('province chips', () => {
+    const spanning = (provinces: string[], extra: Partial<Turn> = {}): Turn => ({
+      id: 7,
+      question: 'Northern Lights?',
+      status: 'done',
+      reply: { ...reply('Several places.'), provinces },
+      ...extra,
+    });
+    const chips = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('button.chip'), (b) => b.textContent);
+
+    it('offers each province once, under a lead-in that labels the group', async () => {
+      const el = await render(spanning(['Yukon', 'Alberta', 'Yukon']));
+      expect(chips(el)).toEqual(['Yukon', 'Alberta']);
+      const group = el.querySelector('[role=group]')!;
+      const label = el.querySelector(`#${group.getAttribute('aria-labelledby')}`);
+      expect(label?.textContent?.trim()).toBe('For a more accurate answer, focus on one province:');
+    });
+
+    it('hands the clicked province to the page, and shows names as text only', async () => {
+      const evil = '<img src=x onerror="alert(1)">';
+      const fixture = TestBed.createComponent(TurnView);
+      fixture.componentRef.setInput('turn', spanning(['Yukon', evil]));
+      fixture.componentRef.setInput('last', true);
+      const clicked: string[] = [];
+      fixture.componentInstance.provinceClicked.subscribe((p) => clicked.push(p));
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.chips img')).toBeNull();
+      expect(chips(el)).toEqual(['Yukon', evil]);
+      (el.querySelector('button.chip') as HTMLButtonElement).click();
+      expect(clicked).toEqual(['Yukon']);
+    });
+
+    it('is not shown for one province, an older or narrowed turn, or beside a suggestion', async () => {
+      const none = async (turn: Turn, last = true) =>
+        expect((await render(turn, last)).querySelector('.narrow')).toBeNull();
+      await none(spanning(['Yukon']));
+      await none(spanning(['Yukon', 'Yukon']));
+      await none(spanning(['Yukon', 'Alberta']), false);
+      await none(spanning(['Yukon', 'Alberta'], { narrows: { province: 'Yukon', from: 6 } }));
+      await none({
+        ...spanning([]),
+        reply: {
+          ...reply('Did you mean Banff?'),
+          provinces: ['Yukon', 'Alberta'],
+          suggested_question: 'Banff?',
+        },
+      });
+    });
+  });
+
   describe('suggestion button', () => {
     const suggesting = (suggested_question: string | null): Turn => ({
       id: 1,
