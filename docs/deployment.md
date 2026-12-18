@@ -73,3 +73,59 @@ The lock file pins the exact provider version for both Windows and CI, which che
 ```powershell
 terraform providers lock -platform=linux_amd64 -platform=windows_amd64
 ```
+
+## 6. The site: S3 and CloudFront
+
+Terraform creates a private S3 bucket for the Angular build and a CloudFront distribution in front of it. Only that distribution can read the bucket (Origin Access Control and a bucket policy); CloudFront serves the page over HTTPS with security headers. Terraform doesn't upload the site: the build isn't infrastructure, so you upload it with the commands below.
+
+### Create it
+
+Signed in, from `infra/`: `terraform plan` should show **6 to add, 0 to change, 0 to destroy** (the bucket, its public access block and policy, the origin access control, the headers policy and the distribution). Then `terraform apply`; it waits 5 to 15 minutes while CloudFront deploys. Until the first upload, the site URL answers 403: the bucket is empty.
+
+### Upload a build
+
+From the repository root, signed in:
+
+```powershell
+cd frontend; npm ci; npm run build; cd ..
+if ($LASTEXITCODE -ne 0) { throw "Build failed: nothing uploaded" }   # PowerShell would carry on and upload an old build
+$bucket = terraform -chdir=infra output -raw site_bucket
+$dist   = terraform -chdir=infra output -raw distribution_id
+$build  = "frontend\dist\travel-guide\browser"
+# cp --recursive always overwrites, so re-running it also fixes a wrong type or header
+# (sync would skip files whose size and date haven't changed).
+# 1. Hashed JS and CSS never change under the same name: cache for a year. Types are set
+#    explicitly: Windows can guess them wrong, and with nosniff a wrongly typed script leaves a blank page.
+aws s3 cp $build "s3://$bucket" --recursive --exclude "*" --include "*.js"  --content-type "text/javascript" --cache-control "public,max-age=31536000,immutable"
+aws s3 cp $build "s3://$bucket" --recursive --exclude "*" --include "*.css" --content-type "text/css"        --cache-control "public,max-age=31536000,immutable"
+# 2. The favicon: not hashed, so always revalidate.
+aws s3 cp $build "s3://$bucket" --recursive --exclude "*" --include "*.svg" --content-type "image/svg+xml"   --cache-control "no-cache"
+# 3. The licence notices of the libraries in the build (Angular and others), written next to browser\.
+aws s3 cp "frontend\dist\travel-guide\3rdpartylicenses.txt" "s3://$bucket/3rdpartylicenses.txt" --content-type "text/plain; charset=utf-8" --cache-control "no-cache"
+# 4. index.html last, so it never points at files that aren't there yet.
+aws s3 cp "$build\index.html" "s3://$bucket/index.html" --content-type "text/html; charset=utf-8" --cache-control "no-cache"
+# 5. Safety net: clear CloudFront's copies.
+aws cloudfront create-invalidation --distribution-id $dist --paths "/*"
+```
+
+- With `no-cache` and the cache policy's 1-second minimum, CloudFront holds `index.html` for about a second, so a deploy shows almost at once. The invalidation covers a missed header (CloudFront would otherwise keep the page for 24 hours); the first 1,000 paths a month are free, and `/*` counts as one.
+- Old hashed files stay in the bucket: a tab opened before a deploy may still ask for them, and the leftovers cost nothing worth counting.
+- If a later build adds another file type (fonts, images), give it its own line with its type; the steps above upload only these types.
+
+### Check it
+
+`terraform -chdir=infra output -raw site_url` gives `[site-url]`.
+
+1. Open `[site-url]`: the page loads with its styling, the footer and the access-code screen.
+2. `curl.exe -I [site-url]` shows `strict-transport-security`, `x-content-type-options`, `x-frame-options`, `referrer-policy` and `cache-control: no-cache`.
+3. `curl.exe -I [site-url]/[main-file].js` (the `main-….js` name from the build folder) shows `content-type: text/javascript` and the one-year `cache-control`.
+4. `curl.exe -I [site-url]/nothing-here` answers 403 (the bucket policy doesn't allow listing, so S3 says 403 rather than 404).
+5. Asking a question shows "The guide isn't available right now": expected, since the API arrives with the backend infrastructure. Don't publish the URL until then.
+
+A blank page usually means a file has the wrong content type: check the Network tab, then run the upload again (it overwrites every file).
+
+### Stop it
+
+The daily question cap protects Claude, not the static page; the $5 budget alert is only the warning for a flood of requests (it emails; it doesn't stop anything) (CloudFront's free tier covers 1 TB and 10 million requests a month). To stop all traffic at once, set `enabled = false` on `aws_cloudfront_distribution.site` in `infra/cdn.tf` and apply, or disable the distribution in the CloudFront console. Set it back the same way.
+
+Changing `bucket_prefix` in `infra/site.tf` replaces the bucket and deletes the site's files; upload again afterwards.

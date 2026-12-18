@@ -1,0 +1,84 @@
+# CloudFront serves the site over HTTPS from edge locations, reading the private bucket.
+
+# Origin Access Control: CloudFront signs its requests to the bucket, which the bucket policy
+# in site.tf checks.
+resource "aws_cloudfront_origin_access_control" "site" {
+  name                              = "travel-guide-site"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# AWS's managed policy for static files: honours each file's Cache-Control (set at upload,
+# see docs/deployment.md) with a 1 s minimum, and compresses with gzip and brotli.
+data "aws_cloudfront_cache_policy" "caching_optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+# Security headers on every response. override = true makes this policy the source of truth.
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name = "travel-guide-security-headers"
+
+  security_headers_config {
+    # Browsers use HTTPS only for this host for a year (no subdomains, no preload list).
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      override                   = true
+    }
+
+    # Files are used only as the type they're served with.
+    content_type_options {
+      override = true
+    }
+
+    # No other site may show this page in a frame.
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+}
+
+resource "aws_cloudfront_distribution" "site" {
+  enabled             = true
+  comment             = "Brog's Travel Guide"
+  default_root_object = "index.html"
+  is_ipv6_enabled     = true
+  http_version        = "http2and3"
+  price_class         = "PriceClass_100" # US, Canada, Mexico and Europe edges: the cheapest
+
+  # Regional bucket domain: the global one can redirect for buckets outside us-east-1.
+  origin {
+    origin_id                = "site"
+    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
+
+  # Slice 12 adds the API origin and an /api/* behaviour; no custom_error_response, so the
+  # API's own 401/403/404/429 reach the page unchanged.
+  default_cache_behavior {
+    target_origin_id           = "site"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  # The *.cloudfront.net certificate for now; slice 11d swaps in the travel.danielbrog.ca one.
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+}
