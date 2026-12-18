@@ -2,7 +2,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { App } from './app';
-import { ChatService } from './chat/chat.service';
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -104,14 +103,6 @@ describe('App', () => {
     const box = $<HTMLTextAreaElement>('#question');
     box.value = 'half typed';
     box.dispatchEvent(new Event('input'));
-
-    // Without a code (after a rejected one, say) the button hides rather than doing nothing.
-    const chat = TestBed.inject(ChatService);
-    chat.accessCode.set(null);
-    await fixture.whenStable();
-    expect($('button.suggestion')).toBeNull();
-    chat.setAccessCode('open-sesame');
-    await fixture.whenStable();
 
     $<HTMLButtonElement>('button.suggestion').click();
     const req = http.expectOne('/api/answer');

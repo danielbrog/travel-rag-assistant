@@ -23,11 +23,10 @@ const reply = (answer: string, citations: Citation[] = []): AnswerReply => ({
   suggested_question: null,
 });
 
-async function render(turn: Turn, last = true, canAsk = true): Promise<HTMLElement> {
+async function render(turn: Turn, last = true): Promise<HTMLElement> {
   const fixture = TestBed.createComponent(TurnView);
   fixture.componentRef.setInput('turn', turn);
   fixture.componentRef.setInput('last', last);
-  fixture.componentRef.setInput('canAsk', canAsk);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -216,7 +215,6 @@ describe('TurnView', () => {
       const fixture = TestBed.createComponent(TurnView);
       fixture.componentRef.setInput('turn', suggesting(evil));
       fixture.componentRef.setInput('last', true);
-      fixture.componentRef.setInput('canAsk', true);
       const clicked: string[] = [];
       fixture.componentInstance.suggestionClicked.subscribe((text) => clicked.push(text));
       await fixture.whenStable();
@@ -230,13 +228,10 @@ describe('TurnView', () => {
       expect(clicked).toEqual([evil]);
     });
 
-    it('is not shown without a suggestion, on an older turn, or without an access code', async () => {
+    it('is not shown without a suggestion, or on an older turn', async () => {
       expect((await render(suggesting(null))).querySelector('.suggestion')).toBeNull();
       expect((await render(suggesting('   '))).querySelector('.suggestion')).toBeNull();
       expect((await render(suggesting('Banff?'), false)).querySelector('.suggestion')).toBeNull();
-      expect(
-        (await render(suggesting('Banff?'), true, false)).querySelector('.suggestion'),
-      ).toBeNull();
     });
   });
 
