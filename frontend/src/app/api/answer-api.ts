@@ -72,6 +72,8 @@ function isReply(body: unknown): body is AnswerReply {
     typeof b.answer === 'string' &&
     Array.isArray(b.citations) &&
     Array.isArray(b.provinces) &&
-    typeof b.summary === 'string'
+    typeof b.truncated === 'boolean' &&
+    typeof b.summary === 'string' &&
+    (b.suggested_question === null || typeof b.suggested_question === 'string')
   );
 }

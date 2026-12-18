@@ -17,6 +17,8 @@ export class TurnView {
   readonly last = input(false);
   /** Try again was clicked; the page decides what to do (it calls ChatService.retry). */
   readonly retryClicked = output();
+  /** The suggested question was clicked; the page sends it as the next question. */
+  readonly suggestionClicked = output<string>();
 
   protected readonly blocks = computed(() => {
     const reply = this.turn().reply;
@@ -34,6 +36,11 @@ export class TurnView {
       };
     }),
   );
+  /** Only the latest answer offers its suggestion: older ones are stale (ADR 0016). */
+  protected readonly suggestion = computed(() =>
+    this.last() ? this.turn().reply?.suggested_question?.trim() || null : null,
+  );
+  protected readonly truncated = computed(() => this.turn().reply?.truncated === true);
   protected readonly message = computed(() => {
     const error = this.turn().error;
     return error ? ERROR_MESSAGES[error] : '';

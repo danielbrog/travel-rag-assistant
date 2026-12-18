@@ -92,7 +92,11 @@ export class ChatService {
       .slice(-MAX_HISTORY)
       .map((x) => ({ ...x, answer: x.answer.slice(0, MAX_HISTORY_ANSWER_CHARS) }));
     const request: AnswerRequest = { question, history, summary: this.summary };
-    if (this.suggestion) request.suggested_question = this.suggestion;
+    // A clicked suggestion is the question itself: echoing it too would make the backend run a
+    // duplicate "suggestion + question" search (ADR 0016).
+    if (this.suggestion && this.suggestion.trim() !== question) {
+      request.suggested_question = this.suggestion;
+    }
     return request;
   }
 

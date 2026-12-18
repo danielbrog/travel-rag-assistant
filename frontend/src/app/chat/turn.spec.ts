@@ -179,6 +179,62 @@ describe('TurnView', () => {
     });
   });
 
+  describe('cut-short note', () => {
+    const answered = (truncated: boolean): Turn => ({
+      id: 1,
+      question: 'q',
+      status: 'done',
+      reply: { ...reply('A long answer'), truncated },
+    });
+
+    it('says when an answer was cut short, on older turns too, as a quiet note', async () => {
+      for (const last of [true, false]) {
+        const note = (await render(answered(true), last)).querySelector('.note');
+        expect(note?.textContent).toBe(
+          'This answer was cut short. Ask about one part for more detail.',
+        );
+        expect(note?.closest('[role=alert], .warning')).toBeNull();
+      }
+    });
+
+    it('is not shown for a complete answer', async () => {
+      expect((await render(answered(false))).querySelector('.note')).toBeNull();
+    });
+  });
+
+  describe('suggestion button', () => {
+    const suggesting = (suggested_question: string | null): Turn => ({
+      id: 1,
+      question: 'Skiing there?',
+      status: 'done',
+      reply: { ...reply('Did you mean Banff?'), suggested_question },
+    });
+
+    it('shows the suggested question as text, and hands it to the page on click', async () => {
+      const evil = 'Ski <img src=x onerror="alert(1)"> in Banff?';
+      const fixture = TestBed.createComponent(TurnView);
+      fixture.componentRef.setInput('turn', suggesting(evil));
+      fixture.componentRef.setInput('last', true);
+      const clicked: string[] = [];
+      fixture.componentInstance.suggestionClicked.subscribe((text) => clicked.push(text));
+      await fixture.whenStable();
+
+      const button = (fixture.nativeElement as HTMLElement).querySelector(
+        'button.suggestion',
+      ) as HTMLButtonElement;
+      expect(button.textContent).toBe(evil);
+      expect(button.querySelector('img')).toBeNull();
+      button.click();
+      expect(clicked).toEqual([evil]);
+    });
+
+    it('is not shown without a suggestion, or on an older turn', async () => {
+      expect((await render(suggesting(null))).querySelector('.suggestion')).toBeNull();
+      expect((await render(suggesting('   '))).querySelector('.suggestion')).toBeNull();
+      expect((await render(suggesting('Banff?'), false)).querySelector('.suggestion')).toBeNull();
+    });
+  });
+
   it('renders lists and bold text', async () => {
     const el = await render({
       id: 1,

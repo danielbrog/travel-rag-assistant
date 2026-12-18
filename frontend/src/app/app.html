@@ -9,7 +9,12 @@
   @if (started()) {
     <section #log class="log" role="log" aria-label="Conversation">
       @for (turn of chat.turns(); track turn.id) {
-        <app-turn [turn]="turn" [last]="$last" (retryClicked)="chat.retry()" />
+        <app-turn
+          [turn]="turn"
+          [last]="$last"
+          (retryClicked)="chat.retry()"
+          (suggestionClicked)="chat.send($event)"
+        />
       }
     </section>
   } @else {
