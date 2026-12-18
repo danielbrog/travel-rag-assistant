@@ -19,6 +19,8 @@ export class TurnView {
   readonly retryClicked = output();
   /** The suggested question was clicked; the page sends it as the next question. */
   readonly suggestionClicked = output<string>();
+  /** A province chip was clicked; the page asks the question again for that province. */
+  readonly provinceClicked = output<string>();
 
   protected readonly blocks = computed(() => {
     const reply = this.turn().reply;
@@ -40,6 +42,16 @@ export class TurnView {
   protected readonly suggestion = computed(() =>
     this.last() ? this.turn().reply?.suggested_question?.trim() || null : null,
   );
+  /**
+   * Province chips: only on the latest broad answer that spans two or more provinces, never on a
+   * narrowed one, and not when there is a suggestion, which then is the only offer (ADR 0017).
+   */
+  protected readonly provinces = computed(() => {
+    const turn = this.turn();
+    if (!this.last() || turn.narrows || this.suggestion()) return [];
+    const provinces = [...new Set(turn.reply?.provinces ?? [])];
+    return provinces.length >= 2 ? provinces : [];
+  });
   protected readonly truncated = computed(() => this.turn().reply?.truncated === true);
   protected readonly message = computed(() => {
     const error = this.turn().error;

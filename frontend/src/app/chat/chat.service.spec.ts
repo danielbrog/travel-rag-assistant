@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { AnswerReply } from '../api/answer-api';
+import { AnswerReply, Citation } from '../api/answer-api';
 import { ChatService } from './chat.service';
 
 const reply = (answer: string, extra: Partial<AnswerReply> = {}): AnswerReply => ({
@@ -81,6 +81,106 @@ describe('ChatService', () => {
       question: 'Ski in Banff?',
       history: [{ question: 'Skiing there?', answer: 'a1' }],
       summary: 's1',
+    });
+  });
+
+  describe('province chips', () => {
+    const broad = (extra: Partial<AnswerReply> = {}) =>
+      reply('Northern Lights in several places.', {
+        provinces: ['Yukon', 'Alberta'],
+        summary: 's2',
+        ...extra,
+      });
+    const narrowNow = (province: string) => {
+      chat.narrow(province);
+      return http.expectOne('/api/answer');
+    };
+    const source: Citation = {
+      n: 1,
+      article: 'Whitehorse',
+      section: 'See',
+      url: 'https://en.wikivoyage.org/wiki/Whitehorse',
+      last_edited: '2026-11-03T00:00:00Z',
+      kind: 'text',
+      listing_name: null,
+      quote: 'q',
+    };
+
+    it('keeps the broad turn in history when the province had nothing to cite', () => {
+      ask('Northern Lights?', broad());
+      narrowNow('Alberta').flush(reply("The guide doesn't have anything on that in Alberta."));
+      expect(ask('Where do I stay?', reply('a')).body.history).toEqual([
+        { question: 'Northern Lights?', answer: 'Northern Lights in several places.' },
+        {
+          question: 'Northern Lights in Alberta?',
+          answer: "The guide doesn't have anything on that in Alberta.",
+        },
+      ]);
+    });
+
+    it('asks the broad question again for one province, leaving the broad turn out of history', () => {
+      ask('Hikes near Banff?', reply('Johnston Canyon.'));
+      ask('Where can I see Northern Lights?', broad());
+      const req = narrowNow('Yukon');
+      expect(req.request.body).toEqual({
+        question: 'Where can I see Northern Lights in Yukon?',
+        history: [{ question: 'Hikes near Banff?', answer: 'Johnston Canyon.' }],
+        summary: 's2',
+        province: 'Yukon',
+      });
+      req.flush(reply('Whitehorse.', { citations: [source] }));
+      // The broad turn stays on screen; the narrowed one is marked so it never shows chips.
+      expect(chat.turns().map((t) => t.question)).toEqual([
+        'Hikes near Banff?',
+        'Where can I see Northern Lights?',
+        'Where can I see Northern Lights in Yukon?',
+      ]);
+      expect(chat.turns()[2].narrows).toEqual({ province: 'Yukon', from: 2 });
+
+      // The filter is one-shot, and the broad turn stays out of later history.
+      expect(ask('Where do I stay?', reply('a')).body).toEqual({
+        question: 'Where do I stay?',
+        history: [
+          { question: 'Hikes near Banff?', answer: 'Johnston Canyon.' },
+          { question: 'Where can I see Northern Lights in Yukon?', answer: 'Whitehorse.' },
+        ],
+        summary: '',
+      });
+    });
+
+    it('retries a failed chip question with its province, and drops it from later questions', () => {
+      ask('Northern Lights?', broad());
+      narrowNow('Alberta').flush({ message: 'busy' }, { status: 429, statusText: 'x' });
+
+      chat.retry();
+      const retried = http.expectOne('/api/answer');
+      expect(retried.request.body).toMatchObject({
+        question: 'Northern Lights in Alberta?',
+        history: [],
+        province: 'Alberta',
+      });
+      retried.flush({ message: 'busy' }, { status: 429, statusText: 'x' });
+
+      // Given up on: the broad turn comes back into history for whatever is asked next.
+      const next = ask('What about camping?', reply('a'));
+      expect(next.body.history).toEqual([
+        { question: 'Northern Lights?', answer: 'Northern Lights in several places.' },
+      ]);
+      expect(next.body.province).toBeUndefined();
+    });
+
+    it('ignores a province not in the reply, a narrowed turn, and a pending one', () => {
+      ask('Northern Lights?', broad());
+      chat.narrow('Ontario');
+      http.expectNone('/api/answer');
+
+      narrowNow('Yukon').flush(reply('a', { provinces: ['Yukon', 'Alberta'] }));
+      chat.narrow('Alberta');
+      http.expectNone('/api/answer');
+
+      chat.send('Something else?');
+      chat.narrow('Yukon');
+      http.expectOne('/api/answer').flush(reply('b'));
     });
   });
 

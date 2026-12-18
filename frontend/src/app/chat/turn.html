@@ -35,6 +35,23 @@
         (click)="suggestionClicked.emit(text)"
       ></button>
     }
+    @if (provinces().length) {
+      <div class="narrow" role="group" [attr.aria-labelledby]="'narrow-' + turn().id">
+        <p class="note" [id]="'narrow-' + turn().id">
+          For a more accurate answer, focus on one province:
+        </p>
+        <div class="chips">
+          @for (province of provinces(); track province) {
+            <button
+              type="button"
+              class="chip"
+              [textContent]="province"
+              (click)="provinceClicked.emit(province)"
+            ></button>
+          }
+        </div>
+      </div>
+    }
     @if (sources().length) {
       <!-- Folded by default; numbered like the [n] links. Every field is text only (ADR 0017). -->
       <details class="sources">

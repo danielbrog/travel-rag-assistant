@@ -47,6 +47,34 @@
   overflow-wrap: anywhere;
 }
 
+.narrow {
+  margin: 0 0 0.75rem;
+}
+
+.narrow .note {
+  margin-bottom: 0.5rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  min-height: 44px;
+  padding: 0 1rem;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  background: var(--green);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  outline-offset: 2px;
+}
+
 .sources {
   margin: 0 0 0.75rem;
   color: var(--muted);
