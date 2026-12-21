@@ -50,14 +50,14 @@ aws s3api put-bucket-versioning --bucket [state-bucket-name] --versioning-config
 The Terraform in `infra/` reads your own values from two git-ignored files, copied from the committed examples:
 
 - `s3.tfbackend`: the state bucket from step 4 and its region. A backend can't read variables, so `terraform init` takes this file.
-- `terraform.tfvars`: the app's `[region]` and the email that receives the budget alerts.
+- `terraform.tfvars`: the app's `[region]`, the email that receives the budget alerts and, from section 7, the site's domain.
 
 Sign in and check the account as in section 3, then:
 
 ```powershell
 cd infra
 Copy-Item s3.tfbackend.example s3.tfbackend           # fill in [state-bucket-name] and [region]
-Copy-Item terraform.tfvars.example terraform.tfvars   # fill in [region] and your email
+Copy-Item terraform.tfvars.example terraform.tfvars   # fill in [region], your email and the site's domain (section 7)
 terraform init "-backend-config=s3.tfbackend"   # quoted: PowerShell splits flags with a dot
 terraform providers lock -platform=linux_amd64 -platform=windows_amd64   # once; commit .terraform.lock.hcl
 terraform plan
@@ -143,3 +143,39 @@ A blank page usually means a file has the wrong content type: check the Network 
 The daily question cap protects Claude, not the static page; the $5 budget alert is only the warning for a flood of requests (it emails; it doesn't stop anything) (CloudFront's free tier covers 1 TB and 10 million requests a month). To stop all traffic at once, set `enabled = false` on `aws_cloudfront_distribution.site` in `infra/cdn.tf` and apply, or disable the distribution in the CloudFront console. Set it back the same way.
 
 Changing `bucket_prefix` in `infra/site.tf` replaces the bucket and deletes the site's files; upload again afterwards.
+
+## 7. Custom domain
+
+The site moves from its `*.cloudfront.net` address to `[site-domain]`, a subdomain of a domain you own (`[your-domain]`). HTTPS needs a certificate: AWS Certificate Manager (ACM) issues one for free; it lasts about six and a half months (198 days) and ACM renews it by itself. CloudFront only accepts certificates from `us-east-1`, so the certificate is the one resource there; everything else stays in `[region]`. Your DNS host isn't AWS, so you add two records there by hand, and the work takes two applies: the certificate first, then attaching it once ACM has checked your record. The steps below use Squarespace Domains; other DNS hosts have the same fields under other names.
+
+### Before you start
+
+Run these once, signed in:
+
+1. Nothing blocks `us-east-1`: `aws acm list-certificates --region us-east-1` must answer (an empty list is fine). `AccessDeniedException ... explicit deny in a service control policy` means an AWS Organizations policy blocks the region; allow `us-east-1` for the account there first.
+2. At Squarespace (Domains → `[your-domain]` → DNS → DNS Settings):
+   - no CAA record, or one that allows `amazon.com` (otherwise ACM refuses to issue); a CAA record on `[your-domain]` itself also covers `[site-domain]`;
+   - no existing record named after `[site-domain]`'s first label (a CNAME can't share its name with another record).
+3. Add `site_domain = "[site-domain]"` to `infra/terraform.tfvars` (see `terraform.tfvars.example`).
+
+### Part 1: the certificate
+
+From `main`, after the pull request is merged (`git switch main; git pull`), from `infra/`:
+
+1. `terraform plan` should show **1 to add, 0 to change, 0 to destroy**: `aws_acm_certificate.site` in `us-east-1`, with `tags_all` listing `Project` and `ManagedBy`. Then `terraform apply`; it takes a few seconds and the certificate waits as "Pending validation".
+2. `terraform output certificate_validation_records` prints one record: a `name` (starting with `_` and ending in `.[site-domain]`: check it's your domain before going on), the type `CNAME`, and a `value` ending in `acm-validations.aws`. The output contains no account id, but plan and state do: don't paste those anywhere.
+3. At Squarespace, under Custom Records, add a record: type **CNAME**, Host **the `name` without `.[your-domain]` at the end** (for `_abc123.travel.example.com` enter `_abc123.travel`), Data **the `value`** as printed (no dot at the end). Label it for yourself: this is the **ACM renewal record, keep it for as long as the site runs**. If you ever move DNS hosts, move it too.
+4. Check it's visible: `Resolve-DnsName -Type CNAME [name]` (the full `name`) returns the `value`. New records usually show within minutes; Squarespace allows up to 48 hours.
+5. Wait until ACM says `ISSUED` (usually minutes after the record is visible):
+
+   ```powershell
+   aws acm list-certificates --region us-east-1 --certificate-statuses PENDING_VALIDATION ISSUED VALIDATION_TIMED_OUT --query "CertificateSummaryList[?DomainName=='[site-domain]'].Status" --output text
+   ```
+
+   Empty output means no certificate for that domain in `us-east-1`: check the domain and `--region`. `VALIDATION_TIMED_OUT`: see below.
+
+- **Stuck on PENDING_VALIDATION:** check the record's Host didn't end up doubled (`…[your-domain].[your-domain]`) and that Data matches the output exactly.
+- **Validation timed out:** ACM gives up 72 hours after creating the certificate. Fix the record, then `terraform apply -replace=aws_acm_certificate.site` asks for a new certificate; its record may differ, so check the output again.
+- **Renewals:** ACM renews 45 days before the certificate expires, about every six months, and only while the record is still there and the certificate is in use. A deleted record shows up only then, as a failed renewal.
+
+Part 2 attaches the certificate and the domain to CloudFront.
