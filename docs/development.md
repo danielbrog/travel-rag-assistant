@@ -69,7 +69,10 @@ npm test                        # unit tests, watching for changes (-- --watch=f
 npm run lint                    # ESLint (angular-eslint, with the template accessibility rules)
 npm run format                  # Prettier: format everything (format:check only checks)
 npm run build                   # production build; the site is in frontend/dist/travel-guide/browser/
+py -3 -I ../scripts/check_build_csp.py dist/travel-guide/browser/index.html   # after a build: nothing the CSP blocks
 ```
+
+- **Content-Security-Policy:** the site allows scripts only from its own files ([ADR 0018](decisions/0018-static-site-hosting.md)), so the production build doesn't inline critical CSS (`inlineCritical: false` in `angular.json`): that inlining adds an inline script. Keep it, and `security.autoCsp`, off; CI runs the check above after every build.
 
 - **Using the chat:** start the database and the API too (see [Answers](#answers)), then enter `ACCESS_CODE` from `backend/.env` in the code field. The code is kept in memory only, so a reload asks for it again. A reply of "The guide isn't available right now" usually means the API answered 503 `not_configured`: `ACCESS_CODE` or `ANTHROPIC_API_KEY` is missing from `backend/.env`. How answers are shown and how errors map to messages: [ADR 0017](decisions/0017-chat-page-rendering-and-state.md).
 - **Talking to the backend:** `npm start` forwards every `/api/...` request to the API at `http://127.0.0.1:8000` (`proxy.conf.json`), so run uvicorn alongside it. In production CloudFront does the same from one address, so the page never needs CORS. Asking questions needs what [Answers](#answers) needs: the loaded database, `ANTHROPIC_API_KEY` and `ACCESS_CODE`. Restart `npm start` after changing `proxy.conf.json`.

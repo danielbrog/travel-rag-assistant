@@ -41,6 +41,22 @@ resource "aws_cloudfront_response_headers_policy" "security" {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = true
     }
+
+    # Content-Security-Policy: where the page may load things from ('self' = this site only).
+    # Scripts are strict; styles allow inline because Angular adds <style> tags while it runs
+    # (ADR 0018). Keep in step with scripts/check_build_csp.py, which checks the build against it.
+    content_security_policy {
+      content_security_policy = join("; ", [
+        "default-src 'self'",               # anything not named below (images, fonts, /api calls)
+        "script-src 'self'",                # our own .js files only: no inline scripts or onclick=
+        "style-src 'self' 'unsafe-inline'", # our CSS files plus Angular's runtime <style> tags
+        "object-src 'none'",                # no plugins
+        "base-uri 'self'",                  # a <base> tag can't point links elsewhere
+        "form-action 'self'",               # forms submit to this site only
+        "frame-ancestors 'none'",           # no site may frame this page (like X-Frame-Options)
+      ])
+      override = true
+    }
   }
 }
 

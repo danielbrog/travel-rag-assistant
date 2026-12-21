@@ -80,11 +80,13 @@ One at a time, from the project root:
 npm --prefix frontend run lint
 npm --prefix frontend run format:check
 npm --prefix frontend run build
+py -3 -I scripts/check_build_csp.py frontend/dist/travel-guide/browser/index.html
 npm --prefix frontend test -- --watch=false
 ```
 
 Report the first build error with file and line, and test counts with each failure's name and
-message. If `frontend/package.json` defines different script names, use those and say so.
+message. The CSP check runs on the build just made: report its `file:line  message` lines.
+If `frontend/package.json` defines different script names, use those and say so.
 
 ## 5. Infra checks
 One at a time. First, from `infra/`, the format check (it only reads, and lists file names):
@@ -127,8 +129,8 @@ quote the value.
 2. **Changed:** the groups and which checks they selected; the size (`N changed lines`, with
    "over budget" and the biggest files when it is).
 3. **Checks:** one line each: ruff check, ruff format, pytest, pytest db, front-end build,
-   front-end tests, terraform fmt, terraform validate, secret scan. For each: passed, failed,
-   or **skipped** with the reason. Mention retries if any.
+   front-end CSP check, front-end tests, terraform fmt, terraform validate, secret scan. For
+   each: passed, failed, or **skipped** with the reason. Mention retries if any.
 4. **Draft PR description:** only a short bullet list of what changed (it pre-fills the squash
    commit on `main`). No Checks list, no "Generated with Claude Code" line, no Co-Authored-By
    line, no file list. Add a deploy-order bullet only when the backend API and the front end

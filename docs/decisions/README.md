@@ -21,6 +21,7 @@ Short records of the significant design decisions in this project: the context, 
 | [0015](0015-answer-endpoint.md) | Answer endpoint: prompt, citations and guards | Accepted |
 | [0016](0016-follow-up-search-and-summary.md) | Follow-up search and a running summary, in one Claude call | Accepted |
 | [0017](0017-chat-page-rendering-and-state.md) | Chat page: rendering answers, state and errors | Accepted |
+| [0018](0018-static-site-hosting.md) | Static site hosting: S3, CloudFront and a strict CSP | Accepted |
 
 ## Template
 

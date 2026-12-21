@@ -76,7 +76,7 @@ terraform providers lock -platform=linux_amd64 -platform=windows_amd64
 
 ## 6. The site: S3 and CloudFront
 
-Terraform creates a private S3 bucket for the Angular build and a CloudFront distribution in front of it. Only that distribution can read the bucket (Origin Access Control and a bucket policy); CloudFront serves the page over HTTPS with security headers. Terraform doesn't upload the site: the build isn't infrastructure, so you upload it with the commands below.
+Terraform creates a private S3 bucket for the Angular build and a CloudFront distribution in front of it. Only that distribution can read the bucket (Origin Access Control and a bucket policy); CloudFront serves the page over HTTPS with security headers, including a Content-Security-Policy that allows scripts from the site's own files only ([ADR 0018](decisions/0018-static-site-hosting.md)). Terraform doesn't upload the site: the build isn't infrastructure, so you upload it with the commands below.
 
 ### Create it
 
@@ -113,15 +113,28 @@ aws cloudfront create-invalidation --distribution-id $dist --paths "/*"
 - Old hashed files stay in the bucket: a tab opened before a deploy may still ask for them, and the leftovers cost nothing worth counting.
 - If a later build adds another file type (fonts, images), give it its own line with its type; the steps above upload only these types.
 
+### Adding the CSP to a running site
+
+The Content-Security-Policy came after the first deploy, and a build made before it breaks under it (its inline script is blocked and the page loses its styling). So, once, in this order:
+
+1. Upload a build made from the branch with the CSP, with the commands above (ending with the invalidation).
+2. Check the live page is that build: `curl.exe -s [site-url] | findstr /i "<style onload= querySelectorAll"` must print nothing. The new build's `index.html` has none of these, so any output means the old page is still live.
+3. From `infra/`: `terraform plan` should show **0 to add, 1 to change, 0 to destroy**: `aws_cloudfront_response_headers_policy.security` updated in place (a `content_security_policy` block added), and no change to `aws_cloudfront_distribution.site`. If anything shows `-/+`, stop.
+4. `terraform apply`. The header reaches every edge within a few minutes; no invalidation is needed, because CloudFront adds response headers to cached files too.
+5. Run the checks below, including step 2's full CSP value.
+
+**Undo:** delete the `content_security_policy` block in `infra/cdn.tf` and apply again; the header is gone within minutes.
+
 ### Check it
 
 `terraform -chdir=infra output -raw site_url` gives `[site-url]`.
 
 1. Open `[site-url]`: the page loads with its styling, the footer and the access-code screen.
-2. `curl.exe -I [site-url]` shows `strict-transport-security`, `x-content-type-options`, `x-frame-options`, `referrer-policy` and `cache-control: no-cache`.
-3. `curl.exe -I [site-url]/[main-file].js` (the `main-….js` name from the build folder) shows `content-type: text/javascript` and the one-year `cache-control`.
-4. `curl.exe -I [site-url]/nothing-here` answers 403 (the bucket policy doesn't allow listing, so S3 says 403 rather than 404).
-5. Asking a question shows "The guide isn't available right now": expected, since the API arrives with the backend infrastructure. Don't publish the URL until then.
+2. `curl.exe -I [site-url]` shows `strict-transport-security`, `x-content-type-options`, `x-frame-options`, `referrer-policy`, `cache-control: no-cache` and `content-security-policy`, whose value matches the one in `infra/cdn.tf` exactly: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
+3. In the browser's developer tools, the Console shows no "Refused to…" messages (the CSP blocking something).
+4. `curl.exe -I [site-url]/[main-file].js` (the `main-….js` name from the build folder) shows `content-type: text/javascript` and the one-year `cache-control`.
+5. `curl.exe -I [site-url]/nothing-here` answers 403 (the bucket policy doesn't allow listing, so S3 says 403 rather than 404).
+6. Asking a question shows "The guide isn't available right now": expected, since the API arrives with the backend infrastructure. Don't publish the URL until then.
 
 A blank page usually means a file has the wrong content type: check the Network tab, then run the upload again (it overwrites every file).
 
