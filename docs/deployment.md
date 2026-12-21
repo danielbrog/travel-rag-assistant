@@ -76,7 +76,7 @@ terraform providers lock -platform=linux_amd64 -platform=windows_amd64
 
 ## 6. The site: S3 and CloudFront
 
-Terraform creates a private S3 bucket for the Angular build and a CloudFront distribution in front of it. Only that distribution can read the bucket (Origin Access Control and a bucket policy); CloudFront serves the page over HTTPS with security headers, including a Content-Security-Policy that allows scripts from the site's own files only ([ADR 0018](decisions/0018-static-site-hosting.md)). Terraform doesn't upload the site: the build isn't infrastructure, so you upload it with the commands below.
+Terraform creates a private S3 bucket for the Angular build and a CloudFront distribution in front of it. Only that distribution can read the bucket (Origin Access Control and a bucket policy); CloudFront serves the page over HTTPS with security headers, including a Content-Security-Policy that allows scripts from the site's own files only ([ADR 0018](decisions/0018-static-site-hosting.md)). Terraform doesn't upload the site: the build isn't infrastructure, so you upload it with the script below.
 
 ### Create it
 
@@ -84,40 +84,31 @@ Signed in, from `infra/`: `terraform plan` should show **6 to add, 0 to change, 
 
 ### Upload a build
 
-From the repository root, signed in (`aws sso login`):
+Signed in (`aws sso login`), from the repository root:
 
 ```powershell
-$env:AWS_PROFILE = "[profile-name]"   # set it in every new window: terraform output and aws need it
-cd frontend; npm ci; npm run build; cd ..
-if ($LASTEXITCODE -ne 0) { throw "Build failed: nothing uploaded" }   # PowerShell would carry on and upload an old build
-$bucket = terraform -chdir=infra output -raw site_bucket
-$dist   = terraform -chdir=infra output -raw distribution_id
-$build  = "frontend\dist\travel-guide\browser"
-# cp --recursive always overwrites, so re-running it also fixes a wrong type or header
-# (sync would skip files whose size and date haven't changed).
-# 1. Hashed JS and CSS never change under the same name: cache for a year. Types are set
-#    explicitly: Windows can guess them wrong, and with nosniff a wrongly typed script leaves a blank page.
-aws s3 cp $build "s3://$bucket" --recursive --exclude "*" --include "*.js"  --content-type "text/javascript" --cache-control "public,max-age=31536000,immutable"
-aws s3 cp $build "s3://$bucket" --recursive --exclude "*" --include "*.css" --content-type "text/css"        --cache-control "public,max-age=31536000,immutable"
-# 2. The favicon: not hashed, so always revalidate.
-aws s3 cp $build "s3://$bucket" --recursive --exclude "*" --include "*.svg" --content-type "image/svg+xml"   --cache-control "no-cache"
-# 3. The licence notices of the libraries in the build (Angular and others), written next to browser\.
-aws s3 cp "frontend\dist\travel-guide\3rdpartylicenses.txt" "s3://$bucket/3rdpartylicenses.txt" --content-type "text/plain; charset=utf-8" --cache-control "no-cache"
-# 4. index.html last, so it never points at files that aren't there yet.
-aws s3 cp "$build\index.html" "s3://$bucket/index.html" --content-type "text/html; charset=utf-8" --cache-control "no-cache"
-# 5. Safety net: clear CloudFront's copies.
-aws cloudfront create-invalidation --distribution-id $dist --paths "/*"
+$env:AWS_PROFILE = "[profile-name]"         # set it in every new window: the script, terraform and aws need it
+py -3 -I scripts/deploy_site.py --dry-run   # builds and checks, then prints the aws commands it would run
+py -3 -I scripts/deploy_site.py             # builds, checks and uploads
 ```
 
-- With `no-cache` and the cache policy's 1-second minimum, CloudFront holds `index.html` for about a second, so a deploy shows almost at once. The invalidation covers a missed header (CloudFront would otherwise keep the page for 24 hours); the first 1,000 paths a month are free, and `/*` counts as one.
+`scripts/deploy_site.py` reads the bucket and distribution from `terraform output`, runs `npm ci` and the production build, runs the CSP check, uploads the build, then clears CloudFront's copies. It warns (and carries on) when you're not on a clean `main`, and stops at the first failure with nothing uploaded after it; running it again is safe. The content types and cache headers are the `RULES` table at the top of the script; why they are what they are:
+
+- `aws s3 cp --recursive` always overwrites, so running again also fixes a wrong type or header (`sync` would skip files whose size and date haven't changed).
+- Types are set explicitly: Windows can guess them wrong, and with nosniff a wrongly typed script leaves a blank page.
+- Hashed JS and CSS never change under the same name, so they are cached for a year; everything else is `no-cache`. With the cache policy's 1-second minimum, CloudFront holds `index.html` for about a second, so a deploy shows almost at once.
+- `index.html` goes last, so it never points at files that aren't there yet; then the `/*` invalidation covers a missed header (the first 1,000 paths a month are free, and `/*` counts as one).
 - Old hashed files stay in the bucket: a tab opened before a deploy may still ask for them, and the leftovers cost nothing worth counting.
-- If a later build adds another file type (fonts, images), give it its own line with its type; the steps above upload only these types.
+- A new file type in the build (fonts, images) stops the script: add a row to `RULES` with its content type and cache header.
+- To run the steps by hand, `--dry-run` prints the exact `aws` commands in order.
+- AWS error messages can contain the account id, ARNs and your sign-in email: the script masks them, but don't paste raw output from `aws` itself anywhere.
+- If `terraform` isn't found in a window, open a new one (installs reach new windows only) or set `$env:TERRAFORM` to its full path.
 
 ### Adding the CSP to a running site
 
 The Content-Security-Policy came after the first deploy, and a build made before it breaks under it (its inline script is blocked and the page loses its styling). So, once, in this order:
 
-1. Upload a build made from the branch with the CSP, with the commands above (ending with the invalidation).
+1. Upload a build made from the branch with the CSP, with the script above.
 2. Check the live page is that build: `curl.exe -s [site-url] | findstr /i "<style onload= querySelectorAll"` must print nothing. The new build's `index.html` has none of these, so any output means the old page is still live.
 3. From `infra/`: `terraform plan` should show **0 to add, 1 to change, 0 to destroy**: `aws_cloudfront_response_headers_policy.security` updated in place (a `content_security_policy` block added), and no change to `aws_cloudfront_distribution.site`. If anything shows `-/+`, stop.
 4. `terraform apply`. The header reaches every edge within a few minutes; no invalidation is needed, because CloudFront adds response headers to cached files too.
@@ -136,7 +127,7 @@ The Content-Security-Policy came after the first deploy, and a build made before
 5. `curl.exe -I [site-url]/nothing-here` answers 403 (the bucket policy doesn't allow listing, so S3 says 403 rather than 404).
 6. Asking a question shows "The guide isn't available right now": expected, since the API arrives with the backend infrastructure. Don't publish the URL until then.
 
-A blank page usually means a file has the wrong content type: check the Network tab, then run the upload again (it overwrites every file).
+A blank page usually means a file has the wrong content type: check the Network tab, then run the script again (it overwrites every file).
 
 ### Stop it
 
@@ -182,9 +173,10 @@ From `main`, after the pull request is merged (`git switch main; git pull`), fro
 
 From `main`, after the second pull request is merged (`git switch main; git pull`), and only once the status command above prints `ISSUED`. From `infra/`:
 
-1. `terraform plan` should show **1 to add, 1 to change, 0 to destroy**:
+1. `terraform plan` should show **1 to add, 2 to change, 0 to destroy**:
    - `aws_acm_certificate_validation.site` created (it only waits for the certificate; it isn't a real AWS object);
    - `aws_cloudfront_distribution.site` updated **in place** (`~`): `aliases` added, and `viewer_certificate` swapping `cloudfront_default_certificate` for the certificate, `sni-only` and `TLSv1.2_2021`;
+   - `aws_s3_bucket_policy.site` updated in place, its `policy` shown as `(known after apply)`: the policy names the distribution's ARN, which Terraform reads again after the distribution changes. The policy itself comes out the same. (Any change to the distribution shows this.)
    - `site_url` and the new `distribution_domain_name` among the outputs.
 
    The plan shows the certificate's ARN, which holds the account id: don't paste it anywhere.
