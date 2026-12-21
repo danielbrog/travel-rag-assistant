@@ -84,9 +84,10 @@ Signed in, from `infra/`: `terraform plan` should show **6 to add, 0 to change, 
 
 ### Upload a build
 
-From the repository root, signed in:
+From the repository root, signed in (`aws sso login`):
 
 ```powershell
+$env:AWS_PROFILE = "[profile-name]"   # set it in every new window: terraform output and aws need it
 cd frontend; npm ci; npm run build; cd ..
 if ($LASTEXITCODE -ne 0) { throw "Build failed: nothing uploaded" }   # PowerShell would carry on and upload an old build
 $bucket = terraform -chdir=infra output -raw site_bucket
