@@ -24,6 +24,11 @@ output "certificate_validation_records" {
 }
 
 output "site_url" {
-  description = "The site's address until the custom domain arrives."
-  value       = "https://${aws_cloudfront_distribution.site.domain_name}"
+  description = "The site's address. Works once the CNAME at the DNS host exists; until then use distribution_domain_name."
+  value       = "https://${var.site_domain}"
+}
+
+output "distribution_domain_name" {
+  description = "CloudFront's own address for the site: the target of the site's CNAME at the DNS host."
+  value       = aws_cloudfront_distribution.site.domain_name
 }

@@ -18,7 +18,8 @@ The Angular build is a handful of static files. It has to reach visitors over HT
    - Styles also allow `'unsafe-inline'`, because Angular adds a `<style>` element per component while the page runs. CSS can't run code, so this is a small, accepted risk.
    - `connect-src` falls back to `default-src 'self'`, which covers the same-origin `/api` calls.
 5. **No critical-CSS inlining in the production build** (`optimization.styles.inlineCritical: false` in `angular.json`). Angular's default inlining adds an inline script that switches the stylesheet on; under the CSP it would be blocked and the page left unstyled. The cost is one render-blocking stylesheet request on a first visit. `scripts/check_build_csp.py` runs in CI after every build and fails if `index.html` holds an inline script, a `<style>`, an event handler or an outside script or stylesheet, so an upgrade can't bring inlining back unnoticed.
-6. **`PriceClass_100`** (North America and Europe edges, the cheapest), **pay-as-you-go** pricing, the default `*.cloudfront.net` certificate until the custom domain.
+6. **`PriceClass_100`** (North America and Europe edges, the cheapest), **pay-as-you-go** pricing.
+7. **Custom domain** (amended 2026-12-21, slice 11d): a free ACM public certificate for the site's domain in `us-east-1` (CloudFront only accepts certificates from there; set per resource with the provider's `region` argument, so nothing else leaves the app's region). DNS validation by hand at the DNS host, which isn't AWS, so it takes two applies: the certificate first, then the alias and the certificate once ACM has issued it. `sni-only` (dedicated IPs cost about $600/month) and `TLSv1.2_2021`. The `*.cloudfront.net` address keeps working. Certificates last 198 days and renew only while the validation CNAME stays at the DNS host; with HSTS on, a lapsed certificate locks out returning visitors, so the record stays for as long as the site runs.
 
 ## Alternatives considered
 
