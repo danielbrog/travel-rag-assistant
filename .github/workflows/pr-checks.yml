@@ -112,6 +112,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The site's CSP (infra/cdn.tf) allows no inline scripts: fail if the build put an inline
+      # script, a <style>, an event handler or an outside script into index.html (ADR 0018).
+      - name: Check the built page against the CSP
+        run: python3 -I ../scripts/check_build_csp.py dist/travel-guide/browser/index.html
+
       - name: Tests
         run: npm test -- --watch=false
 
