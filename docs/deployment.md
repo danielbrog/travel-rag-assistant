@@ -127,7 +127,7 @@ The Content-Security-Policy came after the first deploy, and a build made before
 
 ### Check it
 
-`terraform -chdir=infra output -raw site_url` gives `[site-url]`.
+`terraform -chdir=infra output -raw site_url` gives `[site-url]`: the custom domain once section 7 is done (until its CNAME resolves, use `https://` plus `terraform -chdir=infra output -raw distribution_domain_name`).
 
 1. Open `[site-url]`: the page loads with its styling, the footer and the access-code screen.
 2. `curl.exe -I [site-url]` shows `strict-transport-security`, `x-content-type-options`, `x-frame-options`, `referrer-policy`, `cache-control: no-cache` and `content-security-policy`, whose value matches the one in `infra/cdn.tf` exactly: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
@@ -178,4 +178,44 @@ From `main`, after the pull request is merged (`git switch main; git pull`), fro
 - **Validation timed out:** ACM gives up 72 hours after creating the certificate. Fix the record, then `terraform apply -replace=aws_acm_certificate.site` asks for a new certificate; its record may differ, so check the output again.
 - **Renewals:** ACM renews 45 days before the certificate expires, about every six months, and only while the record is still there and the certificate is in use. A deleted record shows up only then, as a failed renewal.
 
-Part 2 attaches the certificate and the domain to CloudFront.
+### Part 2: attach the domain
+
+From `main`, after the second pull request is merged (`git switch main; git pull`), and only once the status command above prints `ISSUED`. From `infra/`:
+
+1. `terraform plan` should show **1 to add, 1 to change, 0 to destroy**:
+   - `aws_acm_certificate_validation.site` created (it only waits for the certificate; it isn't a real AWS object);
+   - `aws_cloudfront_distribution.site` updated **in place** (`~`): `aliases` added, and `viewer_certificate` swapping `cloudfront_default_certificate` for the certificate, `sni-only` and `TLSv1.2_2021`;
+   - `site_url` and the new `distribution_domain_name` among the outputs.
+
+   The plan shows the certificate's ARN, which holds the account id: don't paste it anywhere.
+
+   **If the distribution shows `-/+` (replace), stop and don't apply:** a new distribution would get a new `*.cloudfront.net` address and an empty cache.
+2. `terraform apply`. It waits 5 to 15 minutes while CloudFront deploys.
+3. At Squarespace, under Custom Records, add a record: type **CNAME**, Host **`[site-domain]`'s first label** (for `travel.example.com`, `travel`), Data **the output of `terraform output -raw distribution_domain_name`** (no dot at the end). Add it after this apply: until the alias is on the distribution, CloudFront answers requests for the name with an error page.
+4. `Resolve-DnsName [site-domain]` shows the CloudFront address. Until it does, run the checks against `https://` plus `distribution_domain_name`.
+
+If this apply fails, the distribution keeps its old settings and running it again is safe:
+- **Timeout while waiting for `ISSUED`** (after 10 minutes): the certificate isn't issued yet. Check the record and the status command, then apply again.
+- **`InvalidViewerCertificate`:** the certificate doesn't cover the alias. Check `site_domain` is exactly the certificate's domain.
+- **`CNAMEAlreadyExists`:** the name is already on another CloudFront distribution, maybe in another account. Remove it there first.
+
+### Check the domain
+
+1. Section 6 "Check it" passes with `[site-url]` = `https://[site-domain]`: page, headers (including the full CSP), content types, 403.
+2. The certificate is the right one: in `curl.exe -sv -o NUL https://[site-domain]`, the lines starting `subject:` and `issuer:` name `[site-domain]` and Amazon (the layout varies between curl versions). Or click the padlock in the browser.
+3. `curl.exe -I http://[site-domain]` answers 301 to the `https://` address.
+4. `curl.exe -I https://` plus `distribution_domain_name` still answers 200: it's the same distribution.
+
+Questions still fail until the backend arrives (slice 12): don't publish the address yet.
+
+### Renewal and undo
+
+- **Check renewal now and then** (without printing the certificate's ARN, which holds the account id):
+
+  ```powershell
+  $arn = aws acm list-certificates --region us-east-1 --certificate-statuses ISSUED --query "CertificateSummaryList[?DomainName=='[site-domain]'].CertificateArn" --output text
+  aws acm describe-certificate --region us-east-1 --certificate-arn $arn --query "Certificate.[Status,InUse,NotAfter,RenewalSummary.RenewalStatus]" --output text
+  ```
+
+  Expect `ISSUED  True  <expiry date>  None`: `True` means the certificate is attached to CloudFront (renewal needs that), and `None` is normal until ACM starts renewing, 45 days before the expiry date; then it reads `SUCCESS`. ACM also posts to the AWS Health Dashboard from 30 days out if renewal can't validate. If the first command prints two ARNs, a replaced certificate is still being retired: run the second with each.
+- **Undo:** remove `aliases`, put `cloudfront_default_certificate = true` back in `viewer_certificate`, apply, then delete the site's CNAME. The certificate stays (free), ready to attach again. This only helps new visitors: the site sends HSTS for a year, so a browser that has visited `[site-domain]` refuses it over anything but valid HTTPS. That's also why a lapsed renewal matters: returning visitors can't click past the error.

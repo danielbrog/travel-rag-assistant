@@ -68,6 +68,9 @@ resource "aws_cloudfront_distribution" "site" {
   http_version        = "http2and3"
   price_class         = "PriceClass_100" # US, Canada, Mexico and Europe edges: the cheapest
 
+  # The site's own address (domain.tf). The *.cloudfront.net address keeps working too.
+  aliases = [var.site_domain]
+
   # Regional bucket domain: the global one can redirect for buckets outside us-east-1.
   origin {
     origin_id                = "site"
@@ -93,8 +96,11 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
-  # The *.cloudfront.net certificate for now; slice 11d swaps in the travel.danielbrog.ca one.
+  # The ACM certificate for the site's address, through the validation resource so Terraform
+  # waits until it is issued.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
+    ssl_support_method       = "sni-only"     # free; dedicated IPs ("vip") cost about $600/month
+    minimum_protocol_version = "TLSv1.2_2021" # TLS 1.2 or newer, modern ciphers only
   }
 }

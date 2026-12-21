@@ -19,3 +19,18 @@ resource "aws_acm_certificate" "site" {
     create_before_destroy = true
   }
 }
+
+# Waits until ACM has issued the certificate (at once if it already has). The distribution
+# reads the certificate through this, so Terraform never attaches one that isn't issued.
+# Not a real AWS object: nothing is created or billed.
+resource "aws_acm_certificate_validation" "site" {
+  region          = local.cert_region
+  certificate_arn = aws_acm_certificate.site.arn
+
+  # No validation_record_fqdns: the CNAME lives at the DNS host, not in Terraform.
+  # 10 minutes instead of 75: applied before the certificate is issued, this fails soon
+  # (and creates nothing) rather than hanging.
+  timeouts {
+    create = "10m"
+  }
+}
