@@ -87,15 +87,26 @@ Report the first build error with file and line, and test counts with each failu
 message. If `frontend/package.json` defines different script names, use those and say so.
 
 ## 5. Infra checks
-From `infra/`, one at a time:
+One at a time. First, from `infra/`, the format check (it only reads, and lists file names):
 
 ```
 terraform fmt -check -recursive
+```
+
+Then `init` and `validate` in a fresh copy, as CI does. Daniel's `infra/.terraform/` is set up
+for the S3 backend, so `init` there tries to reach AWS and fails without credentials. Copy only
+the `*.tf` files and `.terraform.lock.hcl` into a new empty folder in your scratchpad (never the
+`*.tfvars`, `*.tfbackend`, `*.tfstate` or `.terraform/`), then from that folder:
+
+```
 terraform init -backend=false -input=false -lockfile=readonly
 terraform validate
 ```
 
-- `fmt` lists files that need formatting.
+- `fmt` lists files that need formatting. Never run `terraform fmt` without `-check`: it would
+  rewrite Daniel's git-ignored `terraform.tfvars` too.
+- If `terraform` isn't on PATH, look under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` for
+  `Hashicorp.Terraform_*\terraform.exe` and say which path you used.
 - Never run `terraform plan`, `apply`, `destroy`, `import` or anything else that talks to AWS.
 
 ## 6. Secret scan
