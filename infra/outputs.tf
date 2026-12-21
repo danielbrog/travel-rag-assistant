@@ -10,6 +10,19 @@ output "distribution_id" {
   value       = aws_cloudfront_distribution.site.id
 }
 
+# The CNAME record(s) to add at the DNS host so ACM can issue the certificate (domain.tf).
+# Trailing dots are removed: Squarespace can't save records that end in one.
+output "certificate_validation_records" {
+  description = "The CNAME record(s) to add at the DNS host to validate the certificate."
+  value = [
+    for record in aws_acm_certificate.site.domain_validation_options : {
+      name  = trimsuffix(record.resource_record_name, ".")
+      type  = record.resource_record_type
+      value = trimsuffix(record.resource_record_value, ".")
+    }
+  ]
+}
+
 output "site_url" {
   description = "The site's address until the custom domain arrives."
   value       = "https://${aws_cloudfront_distribution.site.domain_name}"

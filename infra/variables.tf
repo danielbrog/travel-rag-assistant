@@ -16,3 +16,14 @@ variable "budget_alert_email" {
     error_message = "budget_alert_email must be an email address."
   }
 }
+
+variable "site_domain" {
+  description = "The address the site is served at, for example travel.example.com."
+  type        = string
+
+  validation {
+    # CloudFront only accepts lowercase alternate domain names.
+    condition     = can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$", var.site_domain))
+    error_message = "site_domain must be a lowercase domain name like travel.example.com."
+  }
+}

@@ -2,3 +2,4 @@
 
 aws_region         = "[region]"                # your Neon database's region
 budget_alert_email = "you+travel@example.com"  # receives the $5 budget alerts
+site_domain        = "travel.example.com"      # the site's own address (lowercase)
