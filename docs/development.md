@@ -179,7 +179,7 @@ It writes a block per question, the summaries and R1 to that file (or to the con
 
 ## Answers
 
-`POST /api/answer` answers a question from the guide with Claude ([ADR 0015](decisions/0015-answer-endpoint.md)). It needs the loaded local database with the migrations applied (`migrate` adds the `daily_usage` table), and two settings in `backend/.env`: `ANTHROPIC_API_KEY` (a key from the Anthropic console; a short-lived one is fine) and `ACCESS_CODE` (any value locally). Without either it answers 503 `not_configured`. Each question costs about $0.0005 and counts toward `DAILY_QUESTION_CAP`.
+`POST /api/answer` answers a question from the guide with Claude ([ADR 0015](decisions/0015-answer-endpoint.md)). It needs the loaded local database with the migrations applied (`migrate` adds the `daily_usage` table), and two settings in `backend/.env`: `ANTHROPIC_API_KEY` (a key from the Anthropic console; a short-lived one is fine) and `ACCESS_CODE` (any value locally). Without either it answers 503 `not_configured`, and the API logs which variable is missing when it starts. Locally it always uses the key; the deployed app signs in with its AWS role instead ([ADR 0015](decisions/0015-answer-endpoint.md), amendment of 2026-12-21). Each question costs about $0.0005 and counts toward `DAILY_QUESTION_CAP`.
 
 To try it, start the API (`uv run uvicorn travel_guide.main:app --reload`), write the request body to a file so the question stays out of your shell history, and send it:
 

@@ -15,11 +15,11 @@ from typing import Annotated, Literal
 
 import anthropic
 import psycopg
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from travel_guide import answer as a
-from travel_guide import guards
+from travel_guide import aws, guards
 from travel_guide.api.errors import ApiError
 from travel_guide.config import Settings, get_settings
 from travel_guide.db.connection import connect
@@ -123,25 +123,44 @@ def require_access_code(
         raise ApiError(401, "access_denied", "The access code is missing or wrong.")
 
 
+def resolve_database_url(settings: Settings) -> str:
+    """On Lambda, the pooled Neon URL from SSM (read on first use, then kept); else DATABASE_URL.
+
+    Only this route follows the parameter: the CLIs keep DATABASE_URL, so a stray variable can
+    never point migrate or ingest at the pooled URL.
+    """
+    if settings.database_url_parameter:
+        if not settings.aws_region:  # Lambda always sets it; elsewhere it's a setup fault
+            raise ApiError(503, "not_configured", "The guide isn't set up yet.")
+        return aws.read_parameter(settings.database_url_parameter, settings.aws_region)
+    return settings.database_url
+
+
 def get_store(settings: AppSettings) -> Store:
-    return Store(settings.database_url, settings.daily_question_cap)
+    return Store(resolve_database_url(settings), settings.daily_question_cap)
 
 
 def get_claude(settings: AppSettings) -> anthropic.Anthropic:
-    key = settings.anthropic_api_key
-    if key is None:
-        raise ApiError(503, "not_configured", "The guide isn't set up yet.")
-    return a.claude_client(key.get_secret_value())
+    """Federation when its ids are set (any key is then ignored), else the API key."""
+    if (fed := settings.claude_federation) is not None:
+        if not settings.aws_region:  # Lambda always sets it; elsewhere it's a setup fault
+            raise ApiError(503, "not_configured", "The guide isn't set up yet.")
+        return a.federated_claude_client(fed, settings.aws_region)
+    if (key := settings.anthropic_api_key) is not None:
+        return a.claude_client(key.get_secret_value())
+    raise ApiError(503, "not_configured", "The guide isn't set up yet.")
 
 
 @router.post("/answer", dependencies=[Depends(require_access_code)])
 def answer(
+    request: Request,
     body: AnswerRequest,
     store: Annotated[Store, Depends(get_store)],
     claude: Annotated[anthropic.Anthropic, Depends(get_claude)],
     settings: AppSettings,
 ) -> AnswerResponse:
-    start = time.perf_counter()
+    # Set by main.py's middleware as the request reached the app; now, if it didn't run.
+    start = getattr(request.state, "started", None) or time.perf_counter()
     day = None
     answered = False  # set once Claude has replied: from then on the question is spent
     earlier = [x.question for x in body.history]
@@ -170,6 +189,9 @@ def answer(
         if not hits:  # an unfiltered search always finds something in a loaded database
             raise RetrievalError("no chunks found")
         searched = time.perf_counter()
+        timeout = a.claude_timeout(searched - start, settings.claude_federation is not None)
+        if timeout is None:  # too late to finish before the gateway's 30 s: refund instead
+            raise a.ClaudeUnavailable("out of time")
         history = [(x.question, x.answer) for x in body.history]
         message = a.ask_claude(
             claude,
@@ -180,6 +202,7 @@ def answer(
             a.today(),
             body.summary,
             body.suggested_question,
+            timeout,
         )
         answered = True
         result = a.make_answer(message, hits, followup=followup)

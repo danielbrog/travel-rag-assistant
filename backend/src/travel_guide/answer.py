@@ -16,12 +16,29 @@ from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import anthropic
+import httpx2
+from anthropic.lib.credentials import WorkloadIdentityCredentials, WorkloadIdentityError
 
+from travel_guide import aws
+from travel_guide.config import Federation
 from travel_guide.prompt import SUGGEST_TAG, SUGGESTION_MAX_CHARS, SUMMARY_TAG, SYSTEM_PROMPT
 from travel_guide.retrieve import Hit
 
 MAX_TOKENS = 900  # about 500-600 words: answers aim for under 250, then the summary tags
 CLAUDE_TIMEOUT_S = 12.0  # no retries: the gateway gives up at 30 s (ADR 0015)
+# The time budget (ADR 0015 amendment of 2026-12-21). Lambda and the gateway stop a request at
+# 30 s, and a request cut off there never refunds its cap place, so a question must be done
+# within REQUEST_BUDGET_S of reaching the app (the clock starts in main.py's middleware, before
+# the first-use SSM read). Of the 5 s left, BEFORE_APP_S is for the gateway and a cold start
+# before our code runs, the rest for the response. On federation, SIGNIN_RESERVE_S is kept for a
+# token from STS (about 3 s at most), its exchange (EXCHANGE_TIMEOUT, about 5 s at most) and
+# loading the STS client.
+REQUEST_BUDGET_S = 25.0
+BEFORE_APP_S = 2.0  # an estimate until slice 12d measures cold starts
+SIGNIN_RESERVE_S = 10.0
+MIN_CLAUDE_S = 5.0  # less than this left: refunded 503 rather than a call likely cut off
+# The SDK's own exchange timeout is 30 s and our Claude timeout doesn't cover it.
+EXCHANGE_TIMEOUT = httpx2.Timeout(connect=1.0, read=3.0, write=1.0, pool=1.0)
 HISTORY_ANSWER_CHARS = 4000  # each earlier answer is cut to this before it is sent
 QUOTE_CHARS = 300
 WIKIVOYAGE = "https://en.wikivoyage.org/"
@@ -56,6 +73,37 @@ class Answer:
 @lru_cache(maxsize=1)
 def claude_client(api_key: str) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=api_key, timeout=CLAUDE_TIMEOUT_S, max_retries=0)
+
+
+def federation_credentials(
+    fed: Federation, region: str, http_client: httpx2.Client | None = None
+) -> WorkloadIdentityCredentials:
+    """Sign-in with the Lambda's AWS identity: STS gives a token for its role, the SDK exchanges
+    it for a short-lived Claude token and renews it before it expires."""
+    return WorkloadIdentityCredentials(
+        identity_token_provider=lambda: aws.identity_token(region),
+        federation_rule_id=fed.rule_id,
+        organization_id=fed.organization_id,
+        service_account_id=fed.service_account_id,
+        workspace_id=fed.workspace_id,
+        http_client=http_client or anthropic.DefaultHttpxClient(timeout=EXCHANGE_TIMEOUT),
+    )
+
+
+@lru_cache(maxsize=1)
+def federated_claude_client(fed: Federation, region: str) -> anthropic.Anthropic:
+    return anthropic.Anthropic(
+        credentials=federation_credentials(fed, region),
+        timeout=CLAUDE_TIMEOUT_S,
+        max_retries=0,
+    )
+
+
+def claude_timeout(elapsed: float, federated: bool) -> float | None:
+    """Claude's timeout for a request that has run `elapsed` seconds, or None if too little time
+    is left to call Claude at all (the route then refunds and answers 503)."""
+    left = REQUEST_BUDGET_S - elapsed - (SIGNIN_RESERVE_S if federated else 0.0)
+    return None if left < MIN_CLAUDE_S else min(CLAUDE_TIMEOUT_S, left)
 
 
 def today() -> date:
@@ -124,10 +172,12 @@ def ask_claude(
     day: date,
     summary: str = "",
     suggested: str | None = None,
+    timeout: float = CLAUDE_TIMEOUT_S,
 ) -> anthropic.types.Message:
     """One Claude call: thinking off, low effort, fixed max_tokens. Returns the raw message."""
     try:
         return client.messages.create(
+            timeout=timeout,
             model=model,
             max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
@@ -149,6 +199,12 @@ def ask_claude(
         raise ClaudeFailed(f"Claude API status {exc.status_code}") from exc
     except anthropic.APIError as exc:  # anything else from the SDK, e.g. an unreadable reply
         raise ClaudeFailed("Claude API error") from exc
+    except WorkloadIdentityError as exc:  # the federation exchange refused or failed
+        if exc.status_code is not None and (exc.status_code == 429 or exc.status_code >= 500):
+            raise ClaudeUnavailable(f"Claude sign-in status {exc.status_code}") from exc
+        raise ClaudeFailed(f"Claude sign-in status {exc.status_code}") from exc  # a setup fault
+    except anthropic.AnthropicError as exc:  # CredentialsError: AWS refused the identity token
+        raise ClaudeFailed("Claude sign-in failed") from exc
 
 
 def make_answer(

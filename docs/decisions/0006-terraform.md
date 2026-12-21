@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-18 (partial backend configuration)
+- Amended: 2026-12-18 (partial backend configuration); 2026-12-21 (no Anthropic key: one secret in SSM)
 
 ## Context
 
@@ -34,3 +34,7 @@ Manage AWS infrastructure with Terraform in `infra/`:
 ## Amendment (2026-12-18)
 
 The state bucket's name and region are personal values, so they stay out of the repository: the `backend "s3"` block in `infra/versions.tf` holds only the key, encryption and locking, and the bucket and region come from a git-ignored `infra/s3.tfbackend` passed at `terraform init -backend-config=s3.tfbackend` (a backend block can't read variables). The region the app runs in is likewise a variable set in the git-ignored `terraform.tfvars`. The committed `*.example` files show the shape, and the secret scan flags the real bucket name if it is ever added to a committed file.
+
+## Amendment (2026-12-21)
+
+The Anthropic API key is gone from AWS: Lambda signs in to Claude with its own IAM role through workload identity federation ([0015](0015-answer-endpoint.md), amendment of the same date). SSM holds one SecureString, the pooled Neon URL, still created by hand, with only its name in Terraform. The Claude console ids the sign-in needs (federation rule, organization, service account, workspace) aren't secrets, since they work only with a token for the Lambda's role, so they are Terraform variables in the git-ignored `terraform.tfvars`, passed as plain environment variables, like `ACCESS_CODE`, `DAILY_QUESTION_CAP` and `ANSWER_MODEL`. Lambda reads the Neon URL on the first question that needs it, not at startup (see 0015's amendment). A script syncing a git-ignored settings file to SSM was considered and rejected: it keeps the secret in a plain local file, for one value set once.

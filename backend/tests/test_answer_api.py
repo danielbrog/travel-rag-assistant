@@ -3,6 +3,7 @@
 import logging
 from contextlib import nullcontext
 from datetime import date
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -10,6 +11,7 @@ from fakes import FakeClaude, hit, reply, status_error
 from fastapi.testclient import TestClient
 
 from travel_guide import answer as a
+from travel_guide import aws, main
 from travel_guide.api import answer as route
 from travel_guide.config import Settings, get_settings
 from travel_guide.main import create_app
@@ -58,6 +60,7 @@ def _no_real_claude(monkeypatch):
         raise AssertionError("tests must not build a real Claude client")
 
     monkeypatch.setattr(a, "claude_client", refuse)
+    monkeypatch.setattr(a, "federated_claude_client", refuse)
 
 
 def make_client(store=None, claude=None, **settings) -> tuple[TestClient, FakeStore, FakeClaude]:
@@ -350,3 +353,104 @@ def test_summary_and_suggestion_never_reach_logs_or_error_bodies(caplog):
     for text in ("SUMMARYTEXT", "SUGGESTTEXT", "SENTSUMMARY", SECRET_QUESTION):
         assert text not in caplog.text
     assert "SENTSUMMARY" not in bad.text
+
+
+FED_IDS = {"anthropic_federation_rule_id": "fdrl_1", "anthropic_organization_id": "org"}
+
+
+def settings_with(**values) -> Settings:
+    return Settings(_env_file=None, **values)
+
+
+def test_get_claude_prefers_federation_over_a_key(monkeypatch):
+    monkeypatch.setattr(a, "federated_claude_client", lambda fed, region: ("fed", fed, region))
+    monkeypatch.setattr(a, "claude_client", lambda key: ("key", key))
+    both = settings_with(anthropic_api_key="k", aws_region="us-east-2", **FED_IDS)
+    assert route.get_claude(both)[0] == "fed"
+    assert route.get_claude(both)[2] == "us-east-2"
+    assert route.get_claude(settings_with(anthropic_api_key="k")) == ("key", "k")
+
+
+def test_get_claude_with_neither_is_not_configured():
+    with pytest.raises(route.ApiError) as raised:
+        route.get_claude(settings_with(anthropic_federation_rule_id="fdrl_1"))
+    assert raised.value.code == "not_configured"
+
+
+def test_store_reads_the_url_from_ssm_only_when_a_parameter_is_named(monkeypatch):
+    reads = []
+    monkeypatch.setattr(aws, "read_parameter", lambda name, region: reads.append(name) or "pooled")
+    assert route.get_store(settings_with(database_url="local")).url == "local"
+    named = settings_with(
+        database_url="local", database_url_parameter="/travel/db", aws_region="us-east-2"
+    )
+    assert route.get_store(named).url == "pooled"
+    assert reads == ["/travel/db"]
+
+
+def test_unreadable_ssm_setting_is_503_without_reserving(monkeypatch):
+    def fail(name, region):
+        raise aws.ParameterUnavailable("Could not read a setting")
+
+    monkeypatch.setattr(aws, "read_parameter", fail)
+    values = {
+        "access_code": CODE,
+        "anthropic_api_key": "k",
+        "database_url_parameter": "/travel/db",
+        "aws_region": "us-east-2",
+    }
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, **values)
+    app.dependency_overrides[route.get_claude] = lambda: FakeClaude()
+    response = ask(TestClient(app))
+    assert (response.status_code, response.json()["code"]) == (503, "database_unavailable")
+
+
+def test_out_of_time_before_claude_is_a_refunded_503(monkeypatch):
+    monkeypatch.setattr(a, "claude_timeout", lambda elapsed, federated: None)
+    client, store, claude = make_client()
+    response = ask(client)
+    assert (response.status_code, response.json()["code"]) == (503, "upstream_unavailable")
+    assert (store.refunded, len(claude.calls)) == (1, 0)
+
+
+def test_claude_gets_the_time_left_as_its_timeout(monkeypatch):
+    monkeypatch.setattr(a, "claude_timeout", lambda elapsed, federated: 7.5)
+    client, _, claude = make_client()
+    assert ask(client).status_code == 200
+    assert claude.calls[0]["timeout"] == 7.5
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"anthropic_api_key": "k", "database_url_parameter": "/travel/db"},  # SSM, no region
+        FED_IDS,  # federation, no region
+    ],
+)
+def test_aws_settings_without_a_region_are_not_configured(values):
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings_with(access_code=CODE, **values)
+    response = ask(TestClient(app))
+    assert (response.status_code, response.json()["code"]) == (503, "not_configured")
+
+
+@pytest.mark.parametrize(("extra", "federated"), [(FED_IDS, True), ({}, False)])
+def test_the_budget_is_told_whether_sign_in_needs_time(monkeypatch, extra, federated):
+    seen = []
+    monkeypatch.setattr(a, "claude_timeout", lambda elapsed, fed: seen.append(fed) or 10.0)
+    client, _, _ = make_client(aws_region="us-east-2", **extra)
+    assert ask(client).status_code == 200
+    assert seen == [federated]
+
+
+def test_the_clock_starts_when_the_request_reaches_the_app(monkeypatch):
+    # The middleware reads 100 s; the route reads 107 s, as if the SSM read and the search had
+    # taken 7 s before the budget check.
+    monkeypatch.setattr(main, "time", SimpleNamespace(perf_counter=lambda: 100.0))
+    monkeypatch.setattr(route, "time", SimpleNamespace(perf_counter=lambda: 107.0))
+    elapsed = []
+    monkeypatch.setattr(a, "claude_timeout", lambda s, fed: elapsed.append(s) or 10.0)
+    client, _, _ = make_client()
+    assert ask(client).status_code == 200
+    assert elapsed == [7.0]

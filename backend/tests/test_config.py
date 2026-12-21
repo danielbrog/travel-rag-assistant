@@ -1,7 +1,16 @@
 import pytest
 from pydantic import ValidationError
 
-from travel_guide.config import Settings, get_settings
+from travel_guide.config import Federation, Settings, get_settings
+
+FEDERATION_VARS = (
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "DATABASE_URL_PARAMETER",
+    "AWS_REGION",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -11,6 +20,8 @@ def _clean_env(monkeypatch):
     monkeypatch.delenv("DATA_DIR", raising=False)
     monkeypatch.delenv("FASTEMBED_CACHE_PATH", raising=False)
     for name in ("ANTHROPIC_API_KEY", "ANSWER_MODEL", "ACCESS_CODE", "DAILY_QUESTION_CAP"):
+        monkeypatch.delenv(name, raising=False)
+    for name in FEDERATION_VARS:
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()
     yield
@@ -96,3 +107,69 @@ def test_negative_cap_is_rejected(monkeypatch):
     monkeypatch.setenv("DAILY_QUESTION_CAP", "-1")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, None),
+        ({"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_1"}, None),  # half-set counts as unset
+        ({"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_1", "ANTHROPIC_ORGANIZATION_ID": "  "}, None),
+        (
+            {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_1", "ANTHROPIC_ORGANIZATION_ID": "org"},
+            Federation("fdrl_1", "org"),
+        ),
+        (
+            {
+                "ANTHROPIC_FEDERATION_RULE_ID": "fdrl_1",
+                "ANTHROPIC_ORGANIZATION_ID": "org",
+                "ANTHROPIC_SERVICE_ACCOUNT_ID": "svac_1",
+                "ANTHROPIC_WORKSPACE_ID": "wrkspc_1",
+            },
+            Federation("fdrl_1", "org", "svac_1", "wrkspc_1"),
+        ),
+    ],
+)
+def test_claude_federation_needs_rule_and_organization(monkeypatch, env, expected):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert Settings(_env_file=None).claude_federation == expected
+
+
+@pytest.mark.parametrize(
+    ("values", "missing"),
+    [
+        ({"access_code": "c", "anthropic_api_key": "k"}, []),
+        (
+            {"access_code": "c", "anthropic_federation_rule_id": "r"},
+            ["ANTHROPIC_ORGANIZATION_ID"],
+        ),
+        ({}, ["ACCESS_CODE", "ANTHROPIC_API_KEY or ANTHROPIC_FEDERATION_RULE_ID"]),
+        (
+            {"anthropic_federation_rule_id": "r", "anthropic_organization_id": "o"},
+            ["ACCESS_CODE", "AWS_REGION"],
+        ),
+        (
+            {"access_code": "c", "anthropic_api_key": "k", "database_url_parameter": "/p"},
+            ["AWS_REGION"],
+        ),
+        (
+            {
+                "access_code": "c",
+                "anthropic_federation_rule_id": "r",
+                "anthropic_organization_id": "o",
+                "aws_region": "us-east-2",
+            },
+            [],
+        ),
+    ],
+)
+def test_missing_for_answers_names_variables_never_values(values, missing):
+    assert Settings(_env_file=None, **values).missing_for_answers() == missing
+
+
+def test_half_set_federation_is_named_even_with_a_key():
+    settings = Settings(_env_file=None, anthropic_api_key="k", anthropic_organization_id="o")
+    assert settings.half_set_federation() == ["ANTHROPIC_FEDERATION_RULE_ID"]
+    assert settings.missing_for_answers() == ["ACCESS_CODE"]
+    assert Settings(_env_file=None).half_set_federation() == []

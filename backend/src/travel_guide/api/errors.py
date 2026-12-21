@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from travel_guide.answer import ClaudeFailed, ClaudeUnavailable
+from travel_guide.aws import ParameterUnavailable
 from travel_guide.retrieve import InvalidRequest, RetrievalError
 
 logger = logging.getLogger("travel_guide.api")
@@ -26,11 +27,14 @@ class ApiError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
+_DB_DOWN = (503, "database_unavailable", "The guide is unavailable. Please try later.")
+
 # Exceptions from the layers below, mapped by class (subclasses included).
 KNOWN: dict[type[Exception], tuple[int, str, str]] = {
     InvalidRequest: (422, "invalid_request", "The request is not valid."),
     RetrievalError: (503, "not_ready", "The guide isn't ready. Please try again later."),
-    psycopg.Error: (503, "database_unavailable", "The guide is unavailable. Please try later."),
+    psycopg.Error: _DB_DOWN,
+    ParameterUnavailable: _DB_DOWN,  # the Neon URL couldn't be read from SSM
     ClaudeUnavailable: (503, "upstream_unavailable", "Answers are unavailable. Please try later."),
     ClaudeFailed: (500, "server_error", "Something went wrong on our side."),
 }

@@ -5,7 +5,8 @@ description = "Backend for Brog's Travel Guide: a RAG chat API for travel in Can
 license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "anthropic>=2.21,<3",
+    "anthropic>=2.21,<2.22",  # federation sign-in is beta: minor bumps reviewed by hand
+    "boto3>=1.42,<2",  # SSM (Neon URL) and STS (Claude sign-in) on Lambda
     "fastapi>=0.166,<1",
     "fastembed==0.9.1",
     "mwparserfromhell>=0.7,<0.8",
