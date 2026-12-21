@@ -9,7 +9,7 @@ The Angular build is a handful of static files. It has to reach visitors over HT
 
 ## Decision
 
-1. **Private bucket behind CloudFront with Origin Access Control** (`infra/site.tf`, `infra/cdn.tf`). The bucket blocks all public access; its policy lets only `cloudfront.amazonaws.com` read objects, and only for this distribution (`AWS:SourceArn`). No `ListBucket`, so a missing file answers 403. Terraform creates the infrastructure only; the build is uploaded by hand (`docs/deployment.md` section 6).
+1. **Private bucket behind CloudFront with Origin Access Control** (`infra/site.tf`, `infra/cdn.tf`). The bucket blocks all public access; its policy lets only `cloudfront.amazonaws.com` read objects, and only for this distribution (`AWS:SourceArn`). No `ListBucket`, so a missing file answers 403. Terraform creates the infrastructure only; the build is uploaded by hand with `scripts/deploy_site.py` (`docs/deployment.md` section 6).
 2. **Cache split by file kind.** Hashed `.js` and `.css` are cached for a year (`immutable`); everything else, `index.html` included, is `no-cache`, and `index.html` is uploaded last. The managed `CachingOptimized` policy honours those headers.
 3. **No SPA fallback.** No `custom_error_response`: the app has one route, and a 403/404 to `index.html` rewrite would also hide the API's own 401/403/404/429 once `/api/*` shares the distribution. The `/api/*` behaviour must not add one either, and must use the same headers policy.
 4. **Security headers from one response headers policy**, with `override = true`: HSTS (1 year), `nosniff`, `X-Frame-Options: DENY`, `strict-origin-when-cross-origin`, and a Content-Security-Policy:

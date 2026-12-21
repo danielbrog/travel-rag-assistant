@@ -1,4 +1,4 @@
-# Read by the upload commands in docs/deployment.md: terraform output -raw <name>
+# Read by scripts/deploy_site.py (docs/deployment.md section 6) and the guide's checks.
 
 output "site_bucket" {
   description = "Name of the S3 bucket that holds the Angular build."

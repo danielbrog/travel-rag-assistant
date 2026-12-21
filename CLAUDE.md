@@ -70,8 +70,8 @@ Reasoning: ADR 0009.
 
 - `backend/`: FastAPI app, ingestion, retrieval, the climate tool, pytest tests. `backend/docker-compose.yml` runs the local database; `src/travel_guide/db/` holds the connection, the migration runner and the SQL migrations; `src/travel_guide/ingest/` holds the ingest steps (ADR 0011); `src/travel_guide/embeddings.py` is the MiniLM embedder shared by ingest and retrieval; `src/travel_guide/retrieve.py` finds the chunks for a question (ADR 0014); `src/travel_guide/followup/` decides which searches a follow-up runs and merges them (ADR 0016); `src/travel_guide/prompt.py` holds the system prompt, `src/travel_guide/answer.py` the Claude call and citation checks, `src/travel_guide/guards.py` the access code and daily cap, and `src/travel_guide/api/answer.py` the `POST /api/answer` route (ADR 0015); `src/travel_guide/vocabulary.py` holds the province names and listing types both use; `src/travel_guide/eval/` holds the retrieval eval's questions, checks and scoring run (`docs/eval/retrieval.md`).
 - `frontend/`: the Angular chat page. `src/app/api/answer-api.ts` calls `POST /api/answer`; `src/app/chat/` holds the conversation state (`chat.service.ts`), the answer parser, the error messages, the province-chip question rule (`narrow-question.ts`) and the turn and composer components (ADR 0017). `proxy.conf.json` forwards `/api` to the local backend during `npm start`.
-- `infra/`: Terraform for AWS, one file per purpose (`versions.tf`, `budget.tf`, `site.tf` for the site bucket, `cdn.tf` for CloudFront, `domain.tf` for the certificate, `outputs.tf`, …). The site is uploaded by Daniel with the commands in `docs/deployment.md`, not by Terraform. Example settings go in `terraform.tfvars.example` and `s3.tfbackend.example`; the real `*.tfvars` and `*.tfbackend` (state bucket and region) are git-ignored.
-- `scripts/`: helper scripts, including `scan_secrets.py` and `check_build_csp.py` (fails if the built `index.html` holds anything the site's CSP in `infra/cdn.tf` blocks; ADR 0018).
+- `infra/`: Terraform for AWS, one file per purpose (`versions.tf`, `budget.tf`, `site.tf` for the site bucket, `cdn.tf` for CloudFront, `domain.tf` for the certificate, `outputs.tf`, …). The site is uploaded by Daniel with `scripts/deploy_site.py` (`docs/deployment.md` section 6), not by Terraform. Example settings go in `terraform.tfvars.example` and `s3.tfbackend.example`; the real `*.tfvars` and `*.tfbackend` (state bucket and region) are git-ignored.
+- `scripts/`: helper scripts, including `scan_secrets.py`, `deploy_site.py` (builds, checks and uploads the site, then invalidates CloudFront; Daniel runs it) and `check_build_csp.py` (fails if the built `index.html` holds anything the site's CSP in `infra/cdn.tf` blocks; ADR 0018).
 - `.githooks/pre-commit`: runs the secret scan on every commit.
 - `.github/`: CI (`workflows/pr-checks.yml`), the PR template, Dependabot.
 - `docs/development.md`: the developer guide; all local setup and commands live here (the README only links to it).
@@ -130,6 +130,10 @@ Front end, from `frontend/` (Node 24, npm 12):
 - `npm test -- --watch=false`: run the unit tests once (`npm test` watches)
 - `npm run lint`, `npm run format:check` (`npm run format` fixes) and `npm run build`
 - `py -3 -I ../scripts/check_build_csp.py dist/travel-guide/browser/index.html`: after a build, check `index.html` holds nothing the CSP blocks. Production builds don't inline critical CSS on purpose; keep `inlineCritical` and `security.autoCsp` off (ADR 0018)
+
+Deploy, from the repository root (Daniel only, signed in with `AWS_PROFILE`):
+
+- `py -3 -I scripts/deploy_site.py --dry-run`: build, check and print the `aws` upload commands; without `--dry-run` it uploads the site and invalidates CloudFront
 
 Terraform, from `infra/` (Terraform 1.11 or later; first-run steps in `docs/deployment.md`):
 
