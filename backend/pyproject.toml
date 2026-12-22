@@ -8,7 +8,7 @@ dependencies = [
     "anthropic>=2.21,<2.22",  # federation sign-in is beta: minor bumps reviewed by hand
     "boto3>=1.42,<2",  # SSM (Neon URL) and STS (Claude sign-in) on Lambda
     "fastapi>=0.166,<1",
-    "fastembed==0.9.1",
+    "fastembed==0.10.0",
     "mwparserfromhell>=0.7,<0.8",
     "numpy>=2,<3",
     "psycopg[binary]>=3.3,<4",
