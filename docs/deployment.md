@@ -315,7 +315,7 @@ py -3 -I scripts/deploy_backend.py             # builds, pushes (and, from 12d, 
 - It refuses to run when `backend/` has uncommitted or untracked files, or git-ignored `.py`, `.sql` or `.toml` files under `backend/src` (a dry run only warns): the image would then hold code that isn't in the commit its tag names. Commit or remove them.
 - If ECR already has the commit's image, it skips the build and push (and only updates the Lambda). That makes a rerun after a failure quick, and redeploying an older commit is: check it out, run the script.
 - It prints `Image tag: [tag]`. Slice 12d's first `terraform apply` needs it.
-- The ECR login lasts while the script runs: it logs Docker out at the end. Output is masked; don't paste raw `aws` or `docker` output anywhere, as it holds the account id.
+- The ECR login lasts while the script runs. It is saved in a throwaway Docker settings folder that the script deletes at the end, not in your own settings: Docker Desktop keeps logins in Windows Credential Manager, which refuses ECR's long password (`error storing credentials`). If the script is killed (for example the window is closed), delete any `deploy-backend-docker-*` folder in `%TEMP%`: it holds the login, valid for 12 hours. Output is masked; don't paste raw `aws` or `docker` output anywhere, as it holds the account id.
 - Optional, the scan of an image's OS packages: `aws ecr describe-image-scan-findings --repository-name travel-guide-backend --image-id imageTag=[tag] --region [region] --query "imageScanFindings.findingSeverityCounts"`.
 
 ### Only the last 3 images are kept
