@@ -454,3 +454,89 @@ def test_the_clock_starts_when_the_request_reaches_the_app(monkeypatch):
     client, _, _ = make_client()
     assert ask(client).status_code == 200
     assert elapsed == [7.0]
+
+
+ROLE_AND_HOST = "app-role-x9 at ep-example-pooler.invalid"  # made up; must never reach logs
+
+
+class FakeSsm:
+    """Counts SSM reads; the value is a stand-in, never a real URL shape (secret scan)."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def get_parameter(self, **kwargs):
+        self.reads += 1
+        return {"Parameter": {"Value": "pooled-url-sentinel"}}
+
+
+@pytest.fixture
+def ssm_app(monkeypatch):
+    """The real get_store and Store, reading the URL through a fake SSM client; connect fails
+    with `connect_error`."""
+    aws.read_parameter.cache_clear()
+    ssm = FakeSsm()
+    monkeypatch.setattr(aws, "_client", lambda service, region: ssm)
+    errors = []
+
+    def fail(url, **kwargs):
+        assert url == "pooled-url-sentinel"
+        raise errors[0]
+
+    monkeypatch.setattr(route, "connect", fail)
+    values = {
+        "access_code": CODE,
+        "anthropic_api_key": "k",
+        "database_url_parameter": "/travel/db",
+        "aws_region": "us-east-2",
+    }
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None, **values)
+    app.dependency_overrides[route.get_claude] = lambda: FakeClaude()
+    yield TestClient(app), ssm, errors
+    aws.read_parameter.cache_clear()
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        # Neon's proxy (checked against the pooled host) and Postgres's own quoting.
+        f"ERROR: password authentication failed for user 'app-role-x9' ({ROLE_AND_HOST})",
+        f'FATAL:  password authentication failed for user "app-role-x9" ({ROLE_AND_HOST})',
+    ],
+)
+def test_a_refused_password_reads_the_url_again_next_question(ssm_app, message, caplog):
+    client, ssm, errors = ssm_app
+    errors.append(psycopg.OperationalError(message))
+    with caplog.at_level(logging.INFO):
+        first, second = ask(client), ask(client)
+    for response in (first, second):
+        assert (response.status_code, response.json()["code"]) == (503, "database_unavailable")
+    assert ssm.reads == 2  # forgotten after the first refusal
+    assert "database password refused" in caplog.text
+    assert "app-role-x9" not in caplog.text and "pooler" not in caplog.text
+    assert "chowder" not in caplog.text.lower()
+
+
+def test_other_connection_failures_keep_the_url(ssm_app):
+    client, ssm, errors = ssm_app
+    errors.append(psycopg.OperationalError(f"connection timeout expired ({ROLE_AND_HOST})"))
+    ask(client)
+    ask(client)
+    assert ssm.reads == 1
+
+
+def test_timings_are_logged_on_an_answer(caplog):
+    client, _, _ = make_client()
+    with caplog.at_level(logging.INFO):
+        assert ask(client).status_code == 200
+    assert "timings: setup_ms=" in caplog.text and "connect_ms=" in caplog.text
+    assert "retrieve_ms=" in caplog.text
+
+
+def test_timings_are_logged_even_when_out_of_time(monkeypatch, caplog):
+    monkeypatch.setattr(a, "claude_timeout", lambda elapsed, federated: None)
+    client, _, _ = make_client()
+    with caplog.at_level(logging.INFO):
+        assert ask(client).status_code == 503
+    assert "timings: setup_ms=" in caplog.text

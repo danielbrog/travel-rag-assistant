@@ -223,7 +223,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/answer -ContentTyp
 - The reply has `answer` (with `[n]` markers), `citations` (article, section, Wikivoyage link, last edited, an excerpt), `provinces` and `truncated`. Errors are `{code, message}`; the table is in ADR 0015.
 - The body can also hold `history` (up to 3 earlier `{question, answer}` pairs, oldest first), `province`, and `summary` and `suggested_question` exactly as the last reply returned them ([ADR 0016](decisions/0016-follow-up-search-and-summary.md)). With history, the search also runs on each earlier question joined to the new one, and 12 chunks go to Claude.
 - The reply also has `summary` (send it back next time; never shown) and `suggested_question` (Claude's guess when it isn't sure what you mean, or null).
-- The log line `answer: in=… out=… searches=… chunks=… search_ms=… claude_ms=…` gives counts and timings; nothing logs the question, the summary or the suggestion.
+- The log line `answer: in=… out=… searches=… chunks=… search_ms=… claude_ms=…` gives counts and timings; nothing logs the question, the summary or the suggestion. Two more lines time a question's steps: `timings: setup_ms=… connect_ms=… retrieve_ms=…` (from the request reaching the app to the database connect, including the first SSM read on Lambda; the connect itself, which includes Neon waking; then the cap, the first-use model load and the searches) and, on Lambda, `sts token ms=…` (getting the Claude sign-in token, which is part of `claude_ms`). The cold start before the app sees the request isn't in them: on Lambda it's the `Init Duration` in the log's `REPORT` line.
 - The tests never call Claude: they use a fake client (`tests/fakes.py`).
 
 ### The live check
