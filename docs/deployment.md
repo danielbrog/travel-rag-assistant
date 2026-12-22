@@ -292,3 +292,47 @@ Remove the `DATABASE_URL` line from `backend/.env`, so `embed` can't reload Neon
 - **Storage:** 1 GB per project. The guide takes about 185 MB; a reload briefly holds the old and the new copy, about 360 MB. Past the limit, writes (inserts, updates and deletes) fail until space is freed, but nothing is deleted. Neon shows the size under Monitoring.
 - **Index build memory:** `embed` gives the index build 256 MB for its transaction (Neon's default is 64 MB on the smallest compute, and its limit is about 60% of the compute's memory, 1 GB at the smallest size). The index is about 85 MB, so the build fits in memory.
 - **Compute:** 100 compute-hours a month, plenty for a 0.25 CU compute that sleeps when idle. Neon puts the database to sleep after 5 minutes without queries and wakes it on the next one, so the first question after a quiet spell takes a little longer.
+
+## 9. The backend image: ECR
+
+Terraform creates a private ECR repository, `travel-guide-backend`, where the backend's container image is stored ([ADR 0005](decisions/0005-serverless-deployment.md)). Terraform doesn't build or upload the image: `scripts/deploy_backend.py` does, and from slice 12d it also switches the Lambda to the new image. Each image is tagged with the first 12 characters of its git commit; a tag can never be reused, so a tag always names one build.
+
+### Create it
+
+Signed in, from `infra/`: `terraform plan` should show **2 to add, 0 to change, 0 to destroy** (the repository and its lifecycle policy) and `+ ecr_repository_url = (sensitive value)` under the outputs. Anything else: stop. Then `terraform apply`, and `terraform plan` once more: it should say **No changes**.
+
+### Push an image
+
+Signed in, with Docker Desktop running, from the repository root on an up-to-date `main`:
+
+```powershell
+$env:AWS_PROFILE = "[profile-name]"
+py -3 -I scripts/deploy_backend.py --dry-run   # builds and checks the image, prints the push commands
+py -3 -I scripts/deploy_backend.py             # builds, pushes (and, from 12d, updates the Lambda)
+```
+
+- The build is the same as CI's (`--pull`, `linux/amd64`), including the model check. The first one takes several minutes; later ones reuse Docker's cache, so a code-only change pushes a small layer.
+- It refuses to run when `backend/` has uncommitted or untracked files, or git-ignored `.py`, `.sql` or `.toml` files under `backend/src` (a dry run only warns): the image would then hold code that isn't in the commit its tag names. Commit or remove them.
+- If ECR already has the commit's image, it skips the build and push (and only updates the Lambda). That makes a rerun after a failure quick, and redeploying an older commit is: check it out, run the script.
+- It prints `Image tag: [tag]`. Slice 12d's first `terraform apply` needs it.
+- The ECR login lasts while the script runs: it logs Docker out at the end. Output is masked; don't paste raw `aws` or `docker` output anywhere, as it holds the account id.
+- Optional, the scan of an image's OS packages: `aws ecr describe-image-scan-findings --repository-name travel-guide-backend --image-id imageTag=[tag] --region [region] --query "imageScanFindings.findingSeverityCounts"`.
+
+### Only the last 3 images are kept
+
+ECR deletes all but the newest 3 images by push date, within a day of the fourth push (about 2 to 7 cents a month in storage). The running image can be the oldest of the three: after redeploying an older commit, or a commit that was already pushed. If a later push's Lambda update then fails and the running image expires, the app stops answering. Run the script again (on the commit you want live) and it recovers.
+
+To see the newest pushed tag: `aws ecr describe-images --repository-name travel-guide-backend --region [region] --query "sort_by(imageDetails,&imagePushedAt)[-1].imageTags" --output text`. All kept tags: the same with `imageDetails[].imageTags`.
+
+### If the build's model check fails
+
+The build downloads the model and checks it against the embedding snapshot. Docker caches that step, so it downloads again only when the dependencies, the snapshot or the base image change (or on a machine without the cache). If the files on Hugging Face have changed by then, the build stops, possibly on a change that has nothing to do with the model: nothing is pushed, and the live app keeps running. Two ways on:
+
+- **Ship code now, keep the current model:** take the model files from an image that is already pushed (one of the 3 kept tags, above):
+
+  ```powershell
+  py -3 -I scripts/deploy_backend.py --model-from [tag]
+  ```
+
+  The build reuses that image's model folder instead of downloading, and the check still runs against the snapshot. `--dry-run --model-from [tag]` tries it without pushing (it logs in to ECR to read the image). If the commit is already pushed, the flag isn't needed and the script says so.
+- **Accept the new model files:** follow the [developer guide's embedding snapshot steps](development.md#ingest) (new snapshot, reload local and Neon), then deploy straight away.

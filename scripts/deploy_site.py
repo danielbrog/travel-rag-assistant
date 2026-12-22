@@ -14,15 +14,29 @@ Exit codes: 0 done, 1 a step failed, 2 bad arguments.
 """
 
 import argparse
-import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.append(str(Path(__file__).resolve().parent))  # `py -I` leaves the script's folder out
+
+import deploy_common
+from deploy_common import (
+    DeployError,
+    Runner,
+    check_credentials,
+    make_runner,
+    output_of,
+    output_value,
+    printable,
+    redact,
+    terraform_outputs,
+    warn_about_git_state,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 # Paths relative to ROOT, the working directory of every command.
@@ -57,17 +71,6 @@ OUTPUT_PATTERNS = {
     "site_url": re.compile(r"https://[a-z0-9.-]+"),
 }
 
-PLAIN_ARGUMENT = re.compile(r"[\w./:=@%+-]+")
-ARN = re.compile(r"arn:aws[\w-]*:\S+")
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
-
-Runner = Callable[..., subprocess.CompletedProcess]
-
-
-class DeployError(Exception):
-    """A step failed; the message says why and what to do."""
-
 
 class Outputs(NamedTuple):
     bucket: str
@@ -75,117 +78,19 @@ class Outputs(NamedTuple):
     site_url: str
 
 
-def redact(text: str) -> str:
-    """Mask ARNs, email addresses (SSO session names) and account ids in AWS/Terraform text."""
-    text = ARN.sub("[arn]", text)
-    text = EMAIL.sub("[email]", text)
-    return ACCOUNT_ID.sub("[account-id]", text)
-
-
-def printable(command: list[str]) -> str:
-    """The command as one line to paste into PowerShell (or bash): anything but plain text
-    goes in single quotes, so commas, spaces and * reach aws unchanged."""
-    return " ".join(
-        part if PLAIN_ARGUMENT.fullmatch(part) else "'" + part.replace("'", "''") + "'"
-        for part in command
-    )
-
-
-def output_of(result: subprocess.CompletedProcess) -> str:
-    return redact(((result.stdout or "") + (result.stderr or "")).strip())
-
-
-def check_credentials(env: Mapping[str, str]) -> None:
-    # Without one of these, aws and terraform quietly use the default profile, which may be
-    # another account. AWS_ACCESS_KEY_ID is what CI's credential step sets.
-    if not (env.get("AWS_PROFILE") or env.get("AWS_ACCESS_KEY_ID")):
-        raise DeployError(
-            "AWS_PROFILE isn't set: set it (docs/deployment.md section 3) and sign in with "
-            "aws sso login"
-        )
-
-
 def find_tools(env: Mapping[str, str], which: Callable[..., str | None]) -> dict[str, str]:
-    """Full paths of the tools, so Windows finds npm.cmd and aws.exe without a shell.
-    PATH is passed explicitly: on Windows that stops which() looking in the current folder."""
-    tools: dict[str, str] = {}
-    missing = []
-    for name in TOOLS:
-        path = (env.get("TERRAFORM") if name == "terraform" else None) or which(
-            name, path=env.get("PATH", os.defpath)
-        )
-        if path:
-            tools[name] = path
-        else:
-            missing.append(name)
-    if missing:
-        raise DeployError(
-            f"not found: {', '.join(missing)}. Open a new terminal after installing "
-            "(new PATH entries reach new windows only); for terraform you can also set "
-            "TERRAFORM to its full path"
-        )
-    return tools
-
-
-def make_runner(tools: Mapping[str, str], root: Path) -> Runner:
-    def run(argv: list[str], capture: bool = True) -> subprocess.CompletedProcess:
-        executable = tools.get(argv[0], argv[0])
-        try:
-            return subprocess.run(
-                [executable, *argv[1:]],
-                cwd=root,
-                capture_output=capture,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-            )
-        except OSError as error:
-            raise DeployError(f"could not run {argv[0]}: {error}") from error
-
-    return run
-
-
-def warn_about_git_state(run: Runner) -> None:
-    """Warn (never stop) when the build may not be what is merged on main."""
-    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"])
-    changes = run(["git", "status", "--porcelain", "--untracked-files=no"])
-    if branch.returncode != 0 or changes.returncode != 0:
-        print("Warning: couldn't read the git branch; deploying what is on disk.")
-        return
-    name = branch.stdout.strip()
-    if name != "main":
-        print(f"Warning: on branch {name}, not main: this deploys what isn't merged yet.")
-    if changes.stdout.strip():
-        print("Warning: uncommitted changes: the build may not match what is merged.")
+    return deploy_common.find_tools(TOOLS, env, which)
 
 
 def read_outputs(run: Runner) -> Outputs:
     """Bucket, distribution and URL from Terraform; this read also proves the sign-in works."""
-    result = run(["terraform", "-chdir=infra", "output", "-json"])
-    if result.returncode != 0:
-        raise DeployError(
-            f"terraform output failed:\n{output_of(result)}\n"
-            "If this is a sign-in problem, run aws sso login and set AWS_PROFILE; otherwise "
-            "run terraform init in infra/ (docs/deployment.md section 5)"
+    data = terraform_outputs(run)
+    return Outputs(
+        *(
+            output_value(data, name, OUTPUT_PATTERNS[name])
+            for name in ("site_bucket", "distribution_id", "site_url")
         )
-    try:
-        data = json.loads(result.stdout)
-    except ValueError as error:
-        raise DeployError("terraform output didn't return JSON: run it in infra/") from error
-
-    def value(name: str) -> str:
-        try:
-            found = data[name]["value"]
-        except (KeyError, TypeError) as error:
-            raise DeployError(
-                f"Terraform has no output {name}: apply infra/ first (docs/deployment.md)"
-            ) from error
-        if not isinstance(found, str) or not OUTPUT_PATTERNS[name].fullmatch(found):
-            raise DeployError(f"Terraform output {name} looks wrong: check terraform output")
-        return found
-
-    return Outputs(value("site_bucket"), value("distribution_id"), value("site_url"))
+    )
 
 
 def build_site(run: Runner) -> None:
