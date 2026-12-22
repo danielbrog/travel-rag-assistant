@@ -58,7 +58,7 @@ RUN python -m compileall -q /app/travel_guide \
 # Lambda picks its own user; this one keeps local runs off root.
 USER 10001
 
-# The baked model must give the snapshot's vectors, offline and as a non-root user (ADR 0013).
+# The baked-in model must give the snapshot's vectors, offline and as a non-root user (ADR 0013).
 RUN --network=none \
     --mount=type=bind,source=tests/fixtures/embedding_snapshot.json,target=/tmp/snapshot.json \
     python -m travel_guide.embedding_check /tmp/snapshot.json

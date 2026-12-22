@@ -91,7 +91,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --tmpfs /tmp --use
 docker rm -f travel-guide-backend-check
 ```
 
-- The build fails if the baked model differs from the embedding snapshot: report its lines.
+- The build fails if the baked-in model differs from the embedding snapshot: report its lines.
 - `inspect` must show `ORT_DISABLE_TELEMETRY=1`, `HF_HUB_OFFLINE=1`,
   `FASTEMBED_CACHE_PATH=/opt/models`, `AWS_LWA_PORT=8080`,
   `AWS_LWA_READINESS_CHECK_PATH=/api/health`, no `AWS_LWA_REMOVE_BASE_PATH`, and

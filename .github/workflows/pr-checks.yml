@@ -93,7 +93,7 @@ jobs:
       - name: Use anonymous Docker Hub pulls
         run: docker logout
 
-      # The build also checks the baked model against the embedding snapshot (ADR 0013).
+      # The build also checks the baked-in model against the embedding snapshot (ADR 0013).
       - name: Build
         run: docker build --pull --platform linux/amd64 --provenance=false -t travel-guide-backend:ci .
 
