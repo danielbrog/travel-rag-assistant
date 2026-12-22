@@ -1,0 +1,10 @@
+# Allow-list: only these files reach the image build, by type, so .env, keys, notes and caches
+# never do (even git-ignored ones under src/). tests/test_embedding_check.py fails if a file
+# under src/ has a type not named here.
+**
+!pyproject.toml
+!uv.lock
+!src/**/*.py
+!src/**/*.sql
+!src/**/*.toml
+!tests/fixtures/embedding_snapshot.json

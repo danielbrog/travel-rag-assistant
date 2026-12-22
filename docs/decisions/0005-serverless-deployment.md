@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
+- Amended: 2026-12-21 (the backend image)
 
 ## Context
 
@@ -35,3 +36,12 @@ The app should be publicly reachable at low traffic for about $5 a month in tota
 - The backend's routes carry the `/api` prefix and CloudFront forwards the path unchanged; the Lambda Web Adapter readiness path is `/api/health` and its base-path stripping (`AWS_LWA_REMOVE_BASE_PATH`) stays off.
 - Two DNS records are a manual step at deploy time, outside Terraform.
 - Prices and free-tier allowances are checked again before deploying.
+
+## Amendment (2026-12-21): the backend image
+
+- **Base:** `python:3.12-slim-trixie`, built in stages: the locked packages, then the model, then a final stage with no build tools. AWS's own Lambda Python base is about four times larger, and its runtime client, emulator and boto3 would go unused: the Web Adapter brings its own. Builds use `--pull`, so each one picks up the latest patch of the base (the tag names no patch for Dependabot to bump).
+- **The model is built in and checked:** the build downloads all-MiniLM-L6-v2 into `/opt/models` and then, offline and as a non-root user, checks it against the embedding snapshot ([0013](0013-chunking-embedding-and-loading.md)) with the same check the tests use. fastembed fetches the latest model files, so a build that would ship vectors the stored chunks don't match fails instead. The snapshot is also a cache key of the download, so accepting new model files downloads them again rather than reusing an old copy. The app reads the model offline (`HF_HUB_OFFLINE=1`) from a read-only folder, as Lambda's filesystem is read-only except `/tmp`.
+- **Privacy:** ONNX Runtime's telemetry, on by default in its Linux builds, is turned off (`ORT_DISABLE_TELEMETRY=1`), and uvicorn's access log is off, so the image sends no telemetry and Lambda's logs hold errors and timings only.
+- **Only named file types** reach the build (`backend/.dockerignore`), so `.env`, keys and notes can't end up in the image.
+- **Checked in CI:** the image is built and run read-only as an arbitrary user; the health check and an offline embed must pass, and its settings are read back from the built image.
+

@@ -77,6 +77,59 @@ jobs:
         if: failure()
         run: docker compose logs db
 
+  # The Lambda image (backend/Dockerfile): build it and run it the way Lambda does (read-only
+  # filesystem but /tmp, an arbitrary user). No AWS, nothing pushed.
+  backend-image:
+    name: Backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      # Anonymous Docker Hub pulls, as in the backend job.
+      - name: Use anonymous Docker Hub pulls
+        run: docker logout
+
+      # The build also checks the baked model against the embedding snapshot (ADR 0013).
+      - name: Build
+        run: docker build --pull --platform linux/amd64 --provenance=false -t travel-guide-backend:ci .
+
+      # The settings the image must keep: telemetry off, offline model, the adapter's port and
+      # readiness path, no base-path stripping, and no access log.
+      - name: Check the image settings
+        run: |
+          env=$(docker inspect travel-guide-backend:ci --format '{{json .Config.Env}}')
+          cmd=$(docker inspect travel-guide-backend:ci --format '{{json .Config.Cmd}}')
+          for want in ORT_DISABLE_TELEMETRY=1 HF_HUB_OFFLINE=1 FASTEMBED_CACHE_PATH=/opt/models \
+                      AWS_LWA_PORT=8080 AWS_LWA_READINESS_CHECK_PATH=/api/health; do
+            grep -q "\"$want\"" <<< "$env" || { echo "missing $want"; exit 1; }
+          done
+          ! grep -q AWS_LWA_REMOVE_BASE_PATH <<< "$env" || { echo "AWS_LWA_REMOVE_BASE_PATH set"; exit 1; }
+          grep -q -- '"--no-access-log"' <<< "$cmd" || { echo "access log on"; exit 1; }
+
+      - name: Start it read-only as another user
+        run: >-
+          docker run -d --name backend --read-only --tmpfs /tmp --user 12345:12345
+          -p 127.0.0.1:8080:8080 travel-guide-backend:ci
+
+      # --retry-all-errors: while uvicorn starts, the port refuses or resets connections.
+      - name: Health check
+        run: curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/health
+
+      # /api/health never loads the model: embed once, offline, under the same limits.
+      - name: Embed offline
+        run: >-
+          docker run --rm --network none --read-only --tmpfs /tmp --user 12345:12345
+          travel-guide-backend:ci python -c
+          "from travel_guide.embeddings import get_embedder; print(get_embedder().embed(['ski hills']).shape)"
+
+      - name: Container logs
+        if: failure()
+        run: docker logs backend || true
+
   frontend:
     name: Front end
     runs-on: ubuntu-latest

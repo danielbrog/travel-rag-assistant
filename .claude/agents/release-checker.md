@@ -34,7 +34,8 @@ git ls-files --others --exclude-standard
 
 Then run:
 - **Only docs and config:** just the secret scan (section 6).
-- **Backend or Other changed:** the backend checks (section 3). Other gets them too because
+- **Backend or Other changed:** the backend checks (section 3); the image checks only when
+  `backend/` changed. Other gets them too because
   `scripts/` is Python and skipping a check that mattered is worse than running one that didn't.
 - **Front end changed:** section 4. **Infra changed:** section 5.
 - **The secret scan always runs.**
@@ -72,6 +73,33 @@ Exit code 5 from `pytest -m db` means no `db` tests were collected: report it as
 
 - ruff: give the first few problems with file and line.
 - pytest: report `N passed, M failed, K skipped`, and each failure's name and message.
+
+### Backend image
+Only when `backend/` changed. Docker must be running (`docker info` succeeds); if it isn't,
+report the image checks as skipped: "Docker not running (start Docker Desktop)". From
+`backend/`, one at a time, in Bash, as CI's "Backend image" job does. Each `docker run` carries
+`MSYS_NO_PATHCONV=1`, which doesn't carry over between calls (without it Git Bash turns `/tmp`
+into a Windows path). In PowerShell, write `curl.exe`: plain `curl` is another command there.
+
+```
+docker build --pull --platform linux/amd64 --provenance=false -t travel-guide-backend:check .
+docker inspect travel-guide-backend:check --format "{{json .Config.Env}} {{json .Config.Cmd}}"
+docker rm -f travel-guide-backend-check
+MSYS_NO_PATHCONV=1 docker run -d --name travel-guide-backend-check --read-only --tmpfs /tmp --user 12345:12345 -p 127.0.0.1:8080:8080 travel-guide-backend:check
+curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/health
+MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --tmpfs /tmp --user 12345:12345 travel-guide-backend:check python -c "from travel_guide.embeddings import get_embedder; print(get_embedder().embed(['ski hills']).shape)"
+docker rm -f travel-guide-backend-check
+```
+
+- The build fails if the baked model differs from the embedding snapshot: report its lines.
+- `inspect` must show `ORT_DISABLE_TELEMETRY=1`, `HF_HUB_OFFLINE=1`,
+  `FASTEMBED_CACHE_PATH=/opt/models`, `AWS_LWA_PORT=8080`,
+  `AWS_LWA_READINESS_CHECK_PATH=/api/health`, no `AWS_LWA_REMOVE_BASE_PATH`, and
+  `--no-access-log` in the command.
+- If `docker run -d` fails (port 8080 taken, for example), the check fails: don't run `curl`,
+  which could reach another server on that port.
+- Health must answer `{"status":"ok"}`; the embed must print `(1, 384)`. On a failure, report
+  `docker logs travel-guide-backend-check` before removing it. Always remove the container.
 
 ## 4. Front-end checks
 One at a time, from the project root:
@@ -128,7 +156,7 @@ quote the value.
 1. **Verdict:** ready, or not ready and why.
 2. **Changed:** the groups and which checks they selected; the size (`N changed lines`, with
    "over budget" and the biggest files when it is).
-3. **Checks:** one line each: ruff check, ruff format, pytest, pytest db, front-end build,
+3. **Checks:** one line each: ruff check, ruff format, pytest, pytest db, backend image, front-end build,
    front-end CSP check, front-end tests, terraform fmt, terraform validate, secret scan. For
    each: passed, failed, or **skipped** with the reason. Mention retries if any.
 4. **Draft PR description:** only a short bullet list of what changed (it pre-fills the squash
