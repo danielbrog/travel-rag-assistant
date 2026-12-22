@@ -531,7 +531,22 @@ def test_timings_are_logged_on_an_answer(caplog):
     with caplog.at_level(logging.INFO):
         assert ask(client).status_code == 200
     assert "timings: setup_ms=" in caplog.text and "connect_ms=" in caplog.text
-    assert "retrieve_ms=" in caplog.text
+    assert "timings: reserve_ms=" in caplog.text and "timings: retrieve_ms=" in caplog.text
+
+
+def test_steps_before_a_failed_search_are_still_logged(caplog):
+    client, _, _ = make_client(store=FakeStore(hits=RetrievalError("not loaded")))
+    with caplog.at_level(logging.INFO):
+        assert ask(client).status_code == 503
+    assert "connect_ms=" in caplog.text and "reserve_ms=" in caplog.text
+    assert "retrieve_ms=" not in caplog.text
+
+
+def test_the_connect_is_logged_before_the_cap_is_checked(caplog):
+    client, _, _ = make_client(store=FakeStore(day=psycopg.OperationalError("db down")))
+    with caplog.at_level(logging.INFO):
+        assert ask(client).status_code == 503
+    assert "connect_ms=" in caplog.text and "reserve_ms=" not in caplog.text
 
 
 def test_timings_are_logged_even_when_out_of_time(monkeypatch, caplog):
@@ -540,3 +555,4 @@ def test_timings_are_logged_even_when_out_of_time(monkeypatch, caplog):
     with caplog.at_level(logging.INFO):
         assert ask(client).status_code == 503
     assert "timings: setup_ms=" in caplog.text
+    assert "timings: retrieve_ms=" in caplog.text  # logged before the budget check

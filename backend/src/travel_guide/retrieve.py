@@ -5,14 +5,17 @@ python -m travel_guide.retrieve "question" [--province P] [--region R] [--type T
 
 retrieve() embeds the question with the same model as the chunks, checks that the database was
 built with that model, and returns the k nearest chunks by cosine distance, best first. It is
-what slice 6b's eval and slice 7's answer endpoint call. It logs nothing, and every error
-message is fixed text that never repeats the question, so errors are safe to log (ADR 0009).
+what slice 6b's eval and slice 7's answer endpoint call. It logs only timings, never the
+question (INFO, so the CLI and the eval stay quiet), and every error message is fixed text that
+never repeats the question, so errors are safe to log (ADR 0009).
 The CLI takes the question as an argument, which lands in shell history: a local tool only.
 """
 
 import argparse
 import io
+import logging
 import sys
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -33,6 +36,8 @@ MAX_REGION_CHARS = 100
 DEFAULT_RADIUS_KM = 50.0
 MAX_RADIUS_KM = 200.0  # about Toronto to London, Ontario
 EARTH_RADIUS_KM = 6371.0
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidRequest(ValueError):
@@ -193,8 +198,18 @@ def retrieve(
     if not LISTING_TYPES.issuperset(types):
         raise InvalidRequest("unknown listing type")
 
-    # Embed before opening the transaction, so none is held open while the model runs.
-    vector = vector_literal((embedder or get_embedder()).embed([question])[0])
+    # Embed before opening the transaction, so none is held open while the model runs. Each
+    # step logs as it finishes, so a search killed at the timeout still shows where it stopped.
+    # load: building the model, on this copy's first search (0 after; the library import is
+    # before the app starts); embed: includes the first inference's warm-up; query: the whole
+    # transaction.
+    started = time.perf_counter()
+    model = embedder or get_embedder()
+    loaded = time.perf_counter()
+    logger.info("search: load_ms=%d", (loaded - started) * 1000)
+    vector = vector_literal(model.embed([question])[0])
+    embedded = time.perf_counter()
+    logger.info("search: embed_ms=%d", (embedded - loaded) * 1000)
     with conn.transaction():
         models = conn.execute(_SETUP).fetchone()[0]
         _check_recipe(models)
@@ -204,6 +219,7 @@ def retrieve(
         if filters and len(rows) < k:
             # The scan may have stopped at its limits before k rows passed the filters.
             rows = _search(conn, vector, filters, k, exact=True)
+    logger.info("search: query_ms=%d", (time.perf_counter() - embedded) * 1000)
     return [Hit(**row) for row in rows]
 
 
