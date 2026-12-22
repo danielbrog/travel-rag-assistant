@@ -1,4 +1,5 @@
-# Read by scripts/deploy_site.py (docs/deployment.md section 6) and the guide's checks.
+# Read by scripts/deploy_site.py and scripts/deploy_backend.py (docs/deployment.md sections 6
+# and 9) and the guide's checks.
 
 output "site_bucket" {
   description = "Name of the S3 bucket that holds the Angular build."
@@ -31,4 +32,10 @@ output "site_url" {
 output "distribution_domain_name" {
   description = "CloudFront's own address for the site: the target of the site's CNAME at the DNS host."
   value       = aws_cloudfront_distribution.site.domain_name
+}
+
+output "ecr_repository_url" {
+  description = "Where scripts/deploy_backend.py pushes the backend image."
+  value       = aws_ecr_repository.backend.repository_url
+  sensitive   = true # starts with the account id; terraform output -json still returns it
 }

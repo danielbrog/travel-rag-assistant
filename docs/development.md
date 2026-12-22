@@ -167,10 +167,10 @@ uv run python -m travel_guide.ingest.embed       # chunk, embed and load them in
   - Change any chunking or parsing rule → bump `CHUNKER_VERSION` in `ingest/chunk.py` and reload.
 - **The embedding snapshot:** `tests/test_embeddings.py` checks the model still gives the vectors saved in `tests/fixtures/embedding_snapshot.json`. If it fails after a fastembed upgrade or a change in the model files on Hugging Face, the stored chunks no longer match new questions. Regenerate it only once you've decided to keep the change. The same check runs in the image build (`travel_guide/embedding_check.py`), so nothing ships with a model that doesn't match the stored chunks. To keep new model files, in this order:
   1. Rename `data/models` to `data/models-old` (a backup; otherwise your old copy of the model is reused and nothing seems to change), then run `uv run python tests/make_embedding_snapshot.py`. It downloads the new files into `data/models`, where every later command finds them.
-  2. Build the image (above). Its check must pass against the new snapshot; if it doesn't, stop: nothing has been reloaded yet.
+  2. Build the image (above, or `py -3 -I scripts/deploy_backend.py --dry-run`, which needs the AWS sign-in). Its check must pass against the new snapshot; if it doesn't, stop: nothing has been reloaded yet.
   3. Commit the snapshot and merge it (CI downloads the model afresh and checks it too).
   4. Reload the local database, then Neon.
-  5. Deploy the backend right away: until then the live app embeds questions with the old model. Then delete `data/models-old`.
+  5. Deploy the backend right away ([deployment guide section 9](deployment.md#9-the-backend-image-ecr)): until then the live app embeds questions with the old model. Then delete `data/models-old`.
 - **What parsing keeps:** rules in `ingest/wikitext.py` decide which templates become text (for example `{{km|5}}` → "5 km", region lists, place markers); every other template is dropped. To keep a new one, add a line to `INLINE_TEMPLATES` or `_template_text` with a test.
 - **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
 - **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump. `test_embeddings.py` needs the model, so the first test run downloads it.
