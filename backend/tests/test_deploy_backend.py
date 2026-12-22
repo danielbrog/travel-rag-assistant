@@ -4,6 +4,7 @@ docker, terraform or aws: a fake runner records calls."""
 import importlib.util
 import io
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -58,14 +59,20 @@ class FakeRunner:
         self.calls: list[list[str]] = []
         self.inputs: list[tuple[list[str], str | None]] = []
         self.streamed: list[list[str]] = []
+        self.envs: list[tuple[list[str], dict | None]] = []
+        self.settings_at_login = None
         self.fail, self.error = fail, error
         self.commit, self.status, self.ignored, self.branch = commit, status, ignored, branch
         self.terraform = outputs_json() if terraform is None else terraform
         self.exists = exists
 
-    def __call__(self, argv, capture=True, input=None, stream=False):
+    def __call__(self, argv, capture=True, input=None, stream=False, extra_env=None):
         self.calls.append(list(argv))
         self.inputs.append((list(argv), input))
+        self.envs.append((list(argv), extra_env))
+        if argv[:2] == ["docker", "login"] and extra_env:
+            config = Path(extra_env["DOCKER_CONFIG"], "config.json")
+            self.settings_at_login = json.loads(config.read_text(encoding="utf-8"))
         if stream:
             self.streamed.append(list(argv))
         if self.fail and self.fail(argv):
@@ -97,6 +104,12 @@ class FakeRunner:
 
     def find(self, *prefix):
         return [call for call in self.calls if call[: len(prefix)] == list(prefix)]
+
+    def env_of(self, *prefix):
+        return [env for call, env in self.envs if call[: len(prefix)] == list(prefix)]
+
+    def settings_folder(self):
+        return Path(self.env_of("docker", "login")[0]["DOCKER_CONFIG"])
 
 
 def run_main(runner, args=(), env=ENV, which=lambda name, path=None: f"/usr/bin/{name}"):
@@ -134,7 +147,6 @@ def test_push_only_order_builds_before_logging_in():
         "docker login",
         "docker tag",
         "docker push",
-        "docker logout",
     ]
 
 
@@ -144,7 +156,7 @@ def test_with_a_function_it_updates_the_lambda_and_waits(capsys):
     assert run_main(runner) == 0
 
     assert runner.kinds()[-3:] == [
-        "docker logout",
+        "docker push",
         "aws lambda update-function-code",
         "aws lambda wait",
     ]
@@ -228,7 +240,59 @@ def test_the_login_token_goes_through_stdin_only(capsys):
     assert TOKEN not in captured.out + captured.err
 
 
-def test_a_failed_push_logs_out_and_leaves_the_lambda_alone(capsys):
+def test_docker_logs_in_with_a_throwaway_settings_folder_that_is_deleted_after():
+    runner = FakeRunner()
+
+    assert run_main(runner) == 0
+
+    folder = runner.settings_folder()
+    assert folder.name.startswith("deploy-backend-docker-") and not folder.exists()
+    # The registry entry stops Docker falling back to Windows Credential Manager.
+    assert runner.settings_at_login == {"auths": {REGISTRY: {}}}
+    for kind in (("docker", "login"), ("docker", "tag"), ("docker", "push")):
+        assert runner.env_of(*kind) == [{"DOCKER_CONFIG": str(folder)}]
+    assert runner.env_of("docker", "build") == [None]
+    assert all(env is None for call, env in runner.envs if call[0] != "docker")
+
+
+def test_a_failed_login_still_deletes_the_settings_folder(capsys):
+    runner = FakeRunner(fail=lambda argv: argv[:2] == ["docker", "login"], error="no")
+
+    assert run_main(runner) == 1
+
+    assert not runner.settings_folder().exists()
+    assert not runner.find("docker", "push")
+    assert "docker login failed" in capsys.readouterr().err
+
+
+def test_a_failed_build_with_model_from_deletes_the_login(capsys):
+    runner = FakeRunner(fail=lambda argv: argv[:2] == ["docker", "build"])
+
+    assert run_main(runner, ["--model-from", OLD_TAG]) == 1
+
+    assert not runner.settings_folder().exists()
+    assert not runner.find("docker", "push")
+    assert "nothing pushed" in capsys.readouterr().err
+
+
+def test_a_folder_that_cannot_be_deleted_warns(capsys, monkeypatch):
+    rmtree = shutil.rmtree
+
+    def refuse(path):
+        raise PermissionError(path)
+
+    monkeypatch.setattr(deploy.shutil, "rmtree", refuse)
+    runner = FakeRunner()
+
+    assert run_main(runner) == 0
+
+    out = capsys.readouterr().out
+    assert f"Warning: couldn't delete {runner.settings_folder()}" in out
+    assert "delete it by hand" in out
+    rmtree(runner.settings_folder())
+
+
+def test_a_failed_push_deletes_the_login_and_leaves_the_lambda_alone(capsys):
     runner = FakeRunner(
         fail=lambda argv: argv[:2] == ["docker", "push"],
         terraform=outputs_json(lambda_function_name=FUNCTION),
@@ -236,7 +300,8 @@ def test_a_failed_push_logs_out_and_leaves_the_lambda_alone(capsys):
 
     assert run_main(runner) == 1
 
-    assert runner.kinds()[-1] == "docker logout"
+    assert runner.kinds()[-1] == "docker push"
+    assert not runner.settings_folder().exists()
     assert not runner.find("aws", "lambda")
     assert "the Lambda wasn't updated" in capsys.readouterr().err
 
@@ -246,18 +311,8 @@ def test_a_failed_build_pushes_nothing_and_never_logs_in(capsys):
 
     assert run_main(runner) == 1
 
-    assert not runner.find("docker", "login") and not runner.find("docker", "logout")
+    assert not runner.find("docker", "login")
     assert "nothing pushed" in capsys.readouterr().err
-
-
-def test_a_failed_logout_only_warns(capsys):
-    runner = FakeRunner(fail=lambda argv: argv[:2] == ["docker", "logout"])
-
-    assert run_main(runner) == 0
-
-    out = capsys.readouterr().out
-    assert "Warning: docker logout failed" in out and "output -raw ecr_repository_url" in out
-    assert FAKE_ACCOUNT not in out
 
 
 def test_a_failed_lambda_wait_says_how_to_see_why(capsys):
@@ -402,6 +457,7 @@ def test_a_dry_run_builds_but_calls_no_aws(capsys):
     out = capsys.readouterr().out
     assert "[dry-run] aws ecr get-login-password --region us-east-2 | docker login" in out
     assert "[dry-run] aws lambda update-function-code" in out
+    assert "DOCKER_CONFIG set to a throwaway folder" in out
     assert f"Image tag: {TAG} (built, not pushed)" in out
 
 
@@ -414,10 +470,13 @@ def test_model_from_adds_the_build_context_and_logs_in_first():
     assert option(build, "--build-context") == f"model=docker-image://{REPO_URL}:{OLD_TAG}"
     kinds = runner.kinds()
     assert kinds.index("docker login") < kinds.index("docker build")
-    assert kinds.count("docker login") == 1 and kinds[-1] == "docker logout"
+    assert kinds.count("docker login") == 1 and kinds[-1] == "docker push"
+    # The build reads the model image from ECR, so it needs the login's settings folder.
+    assert runner.env_of("docker", "build") == runner.env_of("docker", "login")
+    assert not runner.settings_folder().exists()
 
 
-def test_model_from_in_a_dry_run_logs_in_and_out_and_pushes_nothing():
+def test_model_from_in_a_dry_run_logs_in_and_pushes_nothing():
     runner = FakeRunner()
 
     assert run_main(runner, ["--dry-run", "--model-from", OLD_TAG]) == 0
@@ -426,8 +485,8 @@ def test_model_from_in_a_dry_run_logs_in_and_out_and_pushes_nothing():
         "aws ecr get-login-password",
         "docker login",
         "docker build",
-        "docker logout",
     ]
+    assert not runner.settings_folder().exists()
 
 
 def test_model_from_is_not_used_when_the_tag_is_already_pushed(capsys):
@@ -468,6 +527,14 @@ def test_real_runner_streams_output_masked_and_passes_input(tmp_path, capsys):
     assert "pushing to [account-id].dkr.ecr" in out and "err" in out
     assert FAKE_ACCOUNT not in out
     assert echoed.stdout.strip() == "secret-in"
+    show = "import os; print(os.environ['DOCKER_CONFIG'], 'PATH' in os.environ)"
+    assert run(["py", "-c", show], extra_env={"DOCKER_CONFIG": "x"}).stdout.split() == [
+        "x",
+        "True",
+    ]
+    capsys.readouterr()
+    run(["py", "-c", show], stream=True, extra_env={"DOCKER_CONFIG": "x"})
+    assert "x True" in capsys.readouterr().out
     assert run(["py", "-c", "raise SystemExit(3)"], stream=True).returncode == 3
 
 

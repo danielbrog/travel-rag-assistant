@@ -10,19 +10,23 @@ with Docker Desktop running:
 Steps: check the tools, Docker and the sign-in; refuse when backend/ has uncommitted, untracked
 or git-ignored source files (the image is tagged with the commit, and tags can't be reused);
 read the repository (and, from slice 12d, the Lambda) from Terraform; skip the build when ECR
-already has this commit; build (the Dockerfile checks the model files); log in, push, log out;
-then update the Lambda and wait for it. The tag is printed unmasked: slice 12d needs it.
+already has this commit; build (the Dockerfile checks the model files); log in and push, with
+the login kept in a throwaway Docker settings folder that is deleted after; then update the
+Lambda and wait for it. The tag is printed unmasked: slice 12d needs it.
 Output is printed with ARNs, email addresses and account ids masked.
 
 Exit codes: 0 done, 1 a step failed, 2 bad arguments.
 """
 
 import argparse
+import contextlib
+import json
 import os
 import re
 import shutil
 import sys
-from collections.abc import Callable, Mapping
+import tempfile
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -161,23 +165,47 @@ def login_commands(target: Target) -> tuple[list[str], list[str]]:
     )
 
 
-def log_in(run: Runner, target: Target) -> None:
+def log_in(run: Runner, docker: Runner, target: Target) -> None:
     """The password goes from aws to docker through stdin; it is never printed."""
     get_password, docker_login = login_commands(target)
     password = run(get_password)
     if password.returncode != 0:
         raise DeployError(f"aws ecr get-login-password failed:\n{redact(password.stderr or '')}")
-    result = run(docker_login, input=password.stdout.strip())
+    result = docker(docker_login, input=password.stdout.strip())
     if result.returncode != 0:
         raise DeployError(f"docker login failed:\n{redact((result.stderr or '').strip())}")
 
 
-def log_out(run: Runner, target: Target) -> None:
-    if run(["docker", "logout", target.registry]).returncode != 0:
-        print(
-            "Warning: docker logout failed. Run docker logout with the part before the / of "
-            "terraform -chdir=infra output -raw ecr_repository_url (the ECR login lasts 12 hours)"
-        )
+@contextlib.contextmanager
+def ecr_login(run: Runner, target: Target) -> Iterator[Runner]:
+    """Log docker in to ECR for the block; yields the runner the docker commands must use.
+
+    The login is saved in a throwaway Docker settings folder (DOCKER_CONFIG), deleted after, not
+    in your own: Docker Desktop saves logins in Windows Credential Manager, which refuses ECR's
+    password (it holds at most 2,560 bytes). The folder is private to your account
+    (administrators can still read it). These docker commands use Docker's default context,
+    not one chosen with `docker context use`: on Docker Desktop both reach the same engine.
+    """
+    folder = tempfile.mkdtemp(prefix="deploy-backend-docker-")
+    try:
+        # With no auths, credsStore or credHelpers in its settings, Docker falls back to
+        # Credential Manager anyway; an entry for the registry keeps the login in this file.
+        settings = {"auths": {target.registry: {}}}
+        Path(folder, "config.json").write_text(json.dumps(settings), encoding="utf-8")
+
+        def docker(argv: list[str], **options):
+            return run(argv, extra_env={"DOCKER_CONFIG": folder}, **options)
+
+        log_in(run, docker, target)
+        yield docker
+    finally:
+        try:
+            shutil.rmtree(folder)
+        except OSError:
+            print(
+                f"Warning: couldn't delete {folder}, which holds the ECR login (valid for 12 "
+                "hours): delete it by hand"
+            )
 
 
 def build_command(target: Target, tag: str, model_from: str | None) -> list[str]:
@@ -228,31 +256,29 @@ def run_build(run: Runner, target: Target, tag: str, model_from: str | None) -> 
         )
 
 
+def push(docker: Runner, target: Target, tag: str) -> None:
+    for command in push_commands(target, tag):
+        if docker(command, stream=True).returncode != 0:
+            raise DeployError(
+                f"{command[1]} failed (see above): the Lambda wasn't updated. Running the "
+                "script again is safe"
+            )
+
+
 def deploy(run: Runner, target: Target, tag: str, model_from: str | None) -> None:
     exists = image_exists(run, target, tag)
     if exists:
         print(f"Image {tag} is already in ECR: nothing to build or push.")
         if model_from:
             print(f"--model-from not used: {tag} is already pushed, nothing built.")
+    elif model_from:
+        with ecr_login(run, target) as docker:  # the build reads the model image from ECR
+            run_build(docker, target, tag, model_from)
+            push(docker, target, tag)
     else:
-        logged_in = False
-        try:
-            if model_from:
-                log_in(run, target)
-                logged_in = True
-            run_build(run, target, tag, model_from)
-            if not logged_in:
-                log_in(run, target)
-                logged_in = True
-            for command in push_commands(target, tag):
-                if run(command, stream=True).returncode != 0:
-                    raise DeployError(
-                        f"{command[1]} failed (see above): the Lambda wasn't updated. Running "
-                        "the script again is safe"
-                    )
-        finally:
-            if logged_in:
-                log_out(run, target)
+        run_build(run, target, tag, model_from)
+        with ecr_login(run, target) as docker:
+            push(docker, target, tag)
     print(f"Image tag: {tag} ({'already in ECR' if exists else 'pushed'})")
     if target.function:
         update_lambda(run, target, tag)
@@ -263,11 +289,8 @@ def deploy(run: Runner, target: Target, tag: str, model_from: str | None) -> Non
 
 def dry_run(run: Runner, target: Target, tag: str, model_from: str | None) -> None:
     if model_from:
-        log_in(run, target)  # to read the model image; logged out right after the build
-        try:
-            run_build(run, target, tag, model_from)
-        finally:
-            log_out(run, target)
+        with ecr_login(run, target) as docker:  # to read the model image; gone after the build
+            run_build(docker, target, tag, model_from)
     else:
         run_build(run, target, tag, model_from)
     get_password, docker_login = login_commands(target)
@@ -277,6 +300,10 @@ def dry_run(run: Runner, target: Target, tag: str, model_from: str | None) -> No
         commands += [printable(command) for command in lambda_commands(target, tag)]
     for command in commands:
         print(redact(f"[dry-run] {command}"))
+    print(
+        "[dry-run] # the script runs the docker login, tag and push with DOCKER_CONFIG set to a "
+        "throwaway folder; pasted as they are, the login fails on Windows"
+    )
     print(f"Image tag: {tag} (built, not pushed)")
 
 
@@ -293,7 +320,7 @@ def main(
         "--dry-run",
         action="store_true",
         help="build and check, print the push and Lambda commands only (with --model-from it "
-        "also logs in to ECR to read that image, and logs out after)",
+        "also logs in to ECR to read that image)",
     )
     parser.add_argument(
         "--model-from",

@@ -92,13 +92,19 @@ def find_tools(
 def make_runner(tools: Mapping[str, str], root: Path) -> Runner:
     """run(argv) runs a tool in root. capture=False lets its output through untouched;
     stream=True prints each output line masked as it arrives (docker build and push name the
-    registry, which holds the account id); input= is sent to its stdin."""
+    registry, which holds the account id); input= is sent to its stdin; extra_env= adds
+    environment variables for this one command."""
 
     def run(
-        argv: list[str], capture: bool = True, input: str | None = None, stream: bool = False
+        argv: list[str],
+        capture: bool = True,
+        input: str | None = None,
+        stream: bool = False,
+        extra_env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess:
         command = [tools.get(argv[0], argv[0]), *argv[1:]]
-        text = {"text": True, "encoding": "utf-8", "errors": "replace"}
+        env = {**os.environ, **extra_env} if extra_env else None
+        text = {"text": True, "encoding": "utf-8", "errors": "replace", "env": env}
         try:
             if not stream:
                 return subprocess.run(
