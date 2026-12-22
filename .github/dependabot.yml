@@ -9,7 +9,8 @@ updates:
       github-actions:
         patterns: ["*"]
 
-  # Backend Python packages: monthly, one grouped PR.
+  # Backend Python packages: monthly, one grouped PR. fastembed 0.10 needs tokenizers below 1.0,
+  # and trying 1.x fails the whole group, so tokenizers majors wait for a fastembed that allows them.
   - package-ecosystem: uv
     directory: /backend
     schedule:
@@ -17,6 +18,9 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "tokenizers"
+        update-types: ["version-update:semver-major"]
 
   # Front-end npm packages: monthly, one grouped PR. Angular majors move with `ng update`, and
   # Angular 22 accepts only TypeScript 6.0.x, so TypeScript minors wait for an Angular update too.
