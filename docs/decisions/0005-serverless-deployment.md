@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-21 (the backend image; how it is pushed); 2026-12-22 (the Lambda, its role and its image permission)
+- Amended: 2026-12-21 (the backend image; how it is pushed); 2026-12-22 (the Lambda, its role and its image permission; the API address)
 
 ## Context
 
@@ -46,5 +46,6 @@ The app should be publicly reachable at low traffic for about $5 a month in tota
 - **Checked in CI:** the image is built and run read-only as an arbitrary user; the health check and an offline embed must pass, and its settings are read back from the built image.
 - **Pushed by a script, not Terraform:** `scripts/deploy_backend.py` builds the image and pushes it to an ECR repository that Terraform owns, and points the Lambda at it, so a code deploy needs no `terraform apply`. Images are tagged with their git commit and tags are immutable, so a tag always names one build; the script refuses files in `backend/` that aren't in the commit, and skips the build when the commit is already pushed. ECR keeps the newest 3 images to cap storage.
 - **The Lambda (slice 12d, 2026-12-22):** Terraform creates the function from one pushed tag and then ignores the image, so the script owns code deploys and an apply only changes settings. Its role may write its own log group, read the one SSM parameter, and get STS sign-in tokens only for `https://api.anthropic.com` lasting at most 300 s; nothing else. The account-wide outbound federation switch is turned on by hand, not by Terraform, whose `destroy` would turn it off for the account. Terraform owns the ECR repository policy that lets Lambda pull this function's image (Lambda can add one itself, but an owned one stays reviewed and limited to this function).
+- **The API address (slice 12d, 2026-12-22):** an HTTP API with one catch-all `$default` route passes requests to the function unchanged (payload format 2.0, 30 s, the most HTTP APIs allow); its Lambda permission names only that route. The address isn't printed as an output (it is sensitive) until CloudFront fronts it, though plan and apply lines still show the API's id, which is most of the address; it isn't a secret either way: the access code, throttle and cap guard it ([0008](0008-cost-and-abuse-guards.md)). No access logs, which would cost money and hold visitors' addresses.
 - **When upstream model files change:** a failed model check blocks new builds, not the live app. `--model-from [tag]` builds new code with the model folder of an image already pushed (still checked), until new files are accepted with a new snapshot and a reload.
 
