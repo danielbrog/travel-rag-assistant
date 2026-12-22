@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it)
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound)
 
 ## Context
 
@@ -43,3 +43,18 @@ Layered guards, all enforced server-side:
 ## Amendment (2026-12-21)
 
 With Claude sign-in by federation ([0015](0015-answer-endpoint.md), amendment of the same date), the deployed app's Claude tokens are scoped to the workspace the Claude console's federation rule maps to. The $5 spending limit, the hard stop, must be set on that workspace, and the rule must map to that one workspace only, not all of them; the deployment guide will check both (slice 12d). *Amended 2026-12-22:* it does, in `docs/deployment.md` section 10, step 7 (one workspace, its id matching the function's setting, its $5 limit, the `workspace:inference` scope). Failures before Claude answers, including sign-in failures and requests the time budget turns away, still give their cap place back, and requests that hang still cost only Lambda time, bounded by the API Gateway throttle.
+
+## Amendment (2026-12-22): the throttle and the flood bound
+
+Slice 12d sets the API Gateway throttle at **1 request a second with a burst of 5**, for all visitors together (a token bucket: 5 requests can arrive at once, then one a second). Daniel chose 1 over 2: the cap, not the rate, decides the day's Claude spend, and a lower rate halves what a flood costs in Lambda and Neon work.
+
+A flood pinned at the throttle for a month is about 2.6 million requests. With list prices (Lambda at 1 GB, HTTP API $1 per million requests, after the free tiers), its AWS cost depends on how long each request runs (estimates: AWS applies the throttle best-effort, so a little more can pass):
+
+| Time per request | Month at 1 request/s |
+| --- | --- |
+| ~5 ms (turned away before the database; slice 12d-4's cap memory) | about $3 |
+| 0.1 s | about $3 |
+| 0.3 s | about $9 |
+| 0.5 s | about $18 |
+
+The cap stops Claude calls, but after the cap is reached each rejected request still connects to Neon until 12d-4 lets each copy remember it. A refund path bypasses that memory too: once the Claude spending limit is reached (about day 18 in a scripted month) or Claude is down, every question fails before Claude answers and gets its cap place back; days 18 to 30 at 1 request a second and 0.5 s each (about 1.1 million requests) cost about $4 if Lambda's free tier is still unused, or about $11 if earlier flooding used it up. Daniel decided the stop command covers that case, with no extra code: `docs/deployment.md` section 11 sets the function's reserved concurrency to 0 (tested when the API is created; an apply lifts it). Whether HTTP APIs bill throttled 429s is unconfirmed, so assume they do: the throttle bounds Lambda and Neon work, not necessarily the API's own bill (a month at 100 requests a second would be about $260). A flood also keeps Neon awake: until 12d-4, every request after the cap still connects, and at 1 request a second the free plan's monthly compute runs out in under about 17 days, taking the app offline for the rest of the month. The stop command covers that, and 12d-4 for the capped requests; the refund path still reaches Neon. The last resort is deleting the API, which a later apply recreates at a new address. The $5 AWS Budgets alert only emails, and can lag hours behind the spending.

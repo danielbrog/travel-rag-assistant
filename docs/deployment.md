@@ -66,6 +66,7 @@ terraform apply                       # shows the plan again and asks for "yes"
 
 - **`init` fails with AccessDenied:** usually the wrong profile or an expired sign-in. Run `aws sso login` again and check `AWS_PROFILE`.
 - **`plan` shows the email as `(sensitive value)`,** so check it in `terraform.tfvars` by hand once.
+- **`plan` fails with "The paging file is too small"** (or another out-of-memory error): Docker Desktop's virtual machine is holding the memory. Quit Docker Desktop, run `wsl --shutdown`, and try again.
 - **What it creates:** one AWS Budgets budget of $5 a month (free), emailing you when actual spend passes $5 and when AWS forecasts the month will. It counts gross spend, so credits can't hide usage. It covers AWS only: Claude is capped by the Anthropic console spending limit, and Neon bills separately. The forecast email needs about 5 weeks of billing history before it can fire.
 
 The lock file pins the exact provider version for both Windows and CI, which checks it strictly. After a provider upgrade (a Dependabot PR or `terraform init -upgrade`), refresh it the same way:
@@ -131,7 +132,7 @@ A blank page usually means a file has the wrong content type: check the Network 
 
 ### Stop it
 
-The daily question cap protects Claude, not the static page; the $5 budget alert is only the warning for a flood of requests (it emails; it doesn't stop anything) (CloudFront's free tier covers 1 TB and 10 million requests a month). To stop all traffic at once, set `enabled = false` on `aws_cloudfront_distribution.site` in `infra/cdn.tf` and apply, or disable the distribution in the CloudFront console. Set it back the same way.
+The daily question cap protects Claude, not the static page; the $5 budget alert is only the warning for a flood of requests (it emails; it doesn't stop anything) (CloudFront's free tier covers 1 TB and 10 million requests a month). To stop the site's traffic, set `enabled = false` on `aws_cloudfront_distribution.site` in `infra/cdn.tf` and apply, or disable the distribution in the CloudFront console. Set it back the same way. That doesn't stop the backend, which has its own public address: stop it as in [section 11, "Stop it"](#stop-it-1) (the costly part of a flood: Lambda and Neon work, and Claude).
 
 Changing `bucket_prefix` in `infra/site.tf` replaces the bucket and deletes the site's files; upload again afterwards.
 
@@ -339,7 +340,7 @@ The build downloads the model and checks it against the embedding snapshot. Dock
 
 ## 10. The backend Lambda
 
-Terraform creates the backend's Lambda function, the IAM role it runs as, its log group (kept 14 days) and the ECR permission that lets Lambda pull the image ([ADR 0005](decisions/0005-serverless-deployment.md)). The function signs in to Claude with its own role through workload identity federation, so there is no Anthropic key in AWS, and reads the pooled Neon URL from SSM on its first question ([ADR 0006](decisions/0006-terraform.md), [ADR 0015](decisions/0015-answer-endpoint.md)). Nothing here is public yet: the next slice adds the API Gateway address in front of it. Do the steps in order; every `aws` command names the region (`[region]`, the Neon database's region, as in `terraform.tfvars`).
+Terraform creates the backend's Lambda function, the IAM role it runs as, its log group (kept 14 days) and the ECR permission that lets Lambda pull the image ([ADR 0005](decisions/0005-serverless-deployment.md)). The function signs in to Claude with its own role through workload identity federation, so there is no Anthropic key in AWS, and reads the pooled Neon URL from SSM on its first question ([ADR 0006](decisions/0006-terraform.md), [ADR 0015](decisions/0015-answer-endpoint.md)). Nothing here is public: section 11 adds the API Gateway address in front of it. Do the steps in order; every `aws` command names the region (`[region]`, the Neon database's region, as in `terraform.tfvars`).
 
 ### Before you start
 
@@ -368,7 +369,7 @@ It prints `JwtVendingEnabled` (should be `true`) and `IssuerIdentifier`, the iss
 In the Claude console: **Workload identity** → **Connect workload** → **AWS**.
 
 - **Issuer:** the URL from step 2.
-- **Service account:** create one, for example `travel-guide-lambda`, and add it to the step 1 workspace ([Service accounts](https://platform.claude.com/keys/service-accounts), **Add to workspace**).
+- **Service account:** the wizard creates it: just name it, for example `travel-guide-lambda`. Afterwards check it is a member of the step 1 workspace ([Service accounts](https://platform.claude.com/keys/service-accounts)); if it isn't, **Add to workspace** (the docs don't say the wizard adds it).
 - **Rule:** the subject is this exact role ARN, with no `*`: `arn:aws:iam::[account-id]:role/travel-guide-backend-lambda`. Your account id: `aws sts get-caller-identity --query Account --output text` (don't paste it anywhere else). The role needn't exist yet.
 - **Audience:** `https://api.anthropic.com`.
 - **Workspace:** the step 1 workspace only, not "all workspaces".
@@ -446,10 +447,11 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:TEMP\question.json" --region [region] "$env:TEMP\answer-out.json"; Get-Content "$env:TEMP\answer-out.json"
 ```
 
+- Each command first prints `"StatusCode": 200`: that is Lambda saying it ran the function, not the app's answer. The app's status is `"statusCode"` inside the output file, printed after it.
 - The first prints `"statusCode":200` with `{\"status\":\"ok\"}` in the body. The first call after a deploy is a cold start and takes longer.
 - The second prints `"statusCode":200` with an answer and citations in the body. A 503 or 500 says which part isn't ready (503 `database_unavailable`: SSM or Neon; 503 `upstream_unavailable` or 500 `server_error`: the Claude sign-in or Claude; see the logs).
 - The logs (errors and timings only): `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`. A sign-in refused by AWS shows `sts token failed: AccessDenied`.
-- If the invoke itself is rejected (the adapter doesn't accept the hand-written request), skip this test: the next slice tests through API Gateway with curl.
+- If the invoke itself is rejected (the adapter doesn't accept the hand-written request), skip this test: section 11 tests through API Gateway with curl.
 - Delete the files after: `Remove-Item "$env:TEMP\health.json", "$env:TEMP\question.json", "$env:TEMP\health-out.json", "$env:TEMP\answer-out.json"` (the question file holds the access code).
 
 ### From now on
@@ -459,3 +461,91 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 - `backend_image_tag` is only used when the function is created. Before anything recreates it (a `-replace`, or a destroy and apply), set it to the newest pushed tag (section 9): ECR keeps only 3, and an old tag may be gone or deploy old code.
 - A function idle for weeks goes **Inactive**: the first request after that fails while Lambda fetches the image again; a retry a little later works.
 - Don't paste the output of `aws lambda get-function-configuration` without a `--query`: it lists the environment, the access code and ids among it.
+
+## 11. The API address
+
+Terraform creates an API Gateway HTTP API in front of the Lambda: the backend's public address (`infra/api.tf`, [ADR 0005](decisions/0005-serverless-deployment.md)). It passes every request to the function unchanged and throttles all visitors together to **1 request a second, with bursts of up to 5**; the rest get a 429 ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). The access code and the daily cap still apply. The address is the `api_url` output, marked sensitive so it isn't printed after every apply; a later slice puts it behind the site's CloudFront at `/api/*`. At this traffic it costs nothing (about $1 per million requests).
+
+### Before you start
+
+- Section 10 is done and the direct invoke answered a question.
+- Signed in (`$env:AWS_PROFILE`, `aws sso login`), in `infra/`.
+
+### 1. Create it
+
+`terraform plan` should show **5 to add, 0 to change, 0 to destroy**: `aws_apigatewayv2_api.backend`, `aws_apigatewayv2_integration.backend`, `aws_apigatewayv2_route.backend`, `aws_apigatewayv2_stage.default` and `aws_lambda_permission.api`, plus `+ api_url = (sensitive value)` under the outputs. Anything else: stop. Then `terraform apply`, and `terraform plan` once more: **No changes**. Don't paste plan or apply output from now on: the `[id=...]` on the API's lines is most of its address.
+
+Put the address in a variable for the next steps, without printing it (don't paste it anywhere; it's the backend's address until CloudFront fronts it):
+
+```powershell
+$api = terraform output -raw api_url
+$apiId = ([uri]$api).Host.Split('.')[0]
+```
+
+### 2. Try it with curl
+
+`curl.exe`, not `curl` (in older PowerShell that is a different command). Write the question to a file first, so PowerShell doesn't mangle the JSON's quotes:
+
+```powershell
+'{"question":"What is there to do in Halifax?"}' | Set-Content -Encoding ascii "$env:TEMP\question.json"
+```
+
+and read the access code (from `terraform.tfvars`) at a prompt, so it stays out of your PowerShell history:
+
+```powershell
+$code = Read-Host "access code"
+```
+
+Then, one at a time:
+
+```powershell
+curl.exe -s -i "$api/api/health"
+curl.exe -s -i -X POST "$api/api/answer" -H "content-type: application/json" -H "x-access-code: wrong" --data-binary "@$env:TEMP\question.json"
+curl.exe -s -i -X POST "$api/api/answer" -H "content-type: application/json" -H "x-access-code: $code" --data-binary "@$env:TEMP\question.json"
+```
+
+- Health: `200` and `{"status":"ok"}`. The first call after a deploy or a quiet spell starts a new copy and is slow; if it fails with a 5xx and a short `{"message":...}` from API Gateway, try again.
+- Wrong code: `401` with `"code":"access_denied"`, from the app.
+- The right code: `200` with an answer and citations. It spends one of the day's questions. A 503 on the first question: run it once more, as a new copy loads the model on its first question and can run out of time. A body with only `{"message":...}` comes from API Gateway; one with a `"code"` comes from the app and says which part isn't ready (section 10 step 8). The logs: `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`.
+
+### 3. Check the throttle (required)
+
+The throttle is what bounds a flood's cost, so check it before anyone has the address. Its settings:
+
+```powershell
+aws apigatewayv2 get-stage --api-id $apiId --stage-name '$default' --region [region] --query DefaultRouteSettings
+```
+
+`ThrottlingRateLimit` 1.0 and `ThrottlingBurstLimit` 5. Then 40 health calls at once (after a pause of 10 s, so the bucket is full), counting the status codes:
+
+```powershell
+curl.exe -s -Z --parallel-max 40 -o "$env:TEMP\burst-#1.txt" -w "%{http_code}`n" "$api/api/health?n=[1-40]" | Group-Object | Select-Object Name, Count
+Remove-Item "$env:TEMP\burst-*.txt", "$env:TEMP\question.json"; Remove-Variable code
+```
+
+Expect mostly `429` and only a few `200` (about 5 or 6; AWS applies the limit best-effort, so somewhat more can pass). All `200`: the throttle isn't working; stop the API (below) and look at `infra/api.tf`.
+
+### Stop it
+
+To stop the backend at once (a flood, or a Claude bill climbing), stop the function from running:
+
+```powershell
+aws lambda put-function-concurrency --function-name travel-guide-backend --reserved-concurrent-executions 0 --region [region]
+```
+
+Every request then fails fast with a 5xx from API Gateway; no Lambda, Neon or Claude work happens. Try it once now: run it, check `curl.exe -s -i "$api/api/health"` no longer gives 200, then undo it:
+
+```powershell
+aws lambda delete-function-concurrency --function-name travel-guide-backend --region [region]
+```
+
+and check health gives 200 again (the first call may be slow).
+
+- A `terraform apply` while it is stopped lifts the stop (`plan` shows the function's reserved concurrency changing back). Don't apply until you mean to restart it.
+- It doesn't stop API Gateway counting, and maybe billing, the requests themselves (about $1 per million; ADR 0008). If a flood keeps going for days, the last resort is deleting the API: `aws apigatewayv2 delete-api --api-id $apiId --region [region]`. `terraform apply` creates it again, at a new address.
+- The $5 AWS Budgets alert only emails, and can lag hours behind the spending.
+
+### From now on
+
+- The address changes only if the API is replaced (deleted, or a change that recreates it); `terraform output -raw api_url` always gives the current one.
+- The throttle's numbers live in `infra/api.tf`; changing them is a plan and apply.
