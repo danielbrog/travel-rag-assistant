@@ -86,6 +86,23 @@ def test_read_failures_are_fixed_text_logged_by_code_and_retried(fake, error, ca
     assert aws.read_parameter("/travel/db", "us-east-2") == SECRET  # the failure wasn't kept
 
 
+def test_identity_token_logs_its_time_but_not_the_token(fake, caplog):
+    fake["sts"] = FakeClient({"WebIdentityToken": SECRET, "Expiration": None})
+    with caplog.at_level(logging.INFO):
+        aws.identity_token("us-east-2")
+    assert "sts token ms=" in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_forget_parameters_makes_the_next_read_ask_ssm_again(fake):
+    fake["ssm"] = FakeClient({"Parameter": {"Value": SECRET}})
+    aws.read_parameter("/travel/db", "us-east-2")
+    aws.read_parameter("/travel/db", "us-east-2")
+    aws.forget_parameters()
+    aws.read_parameter("/travel/db", "us-east-2")
+    assert len(fake["ssm"].calls) == 2
+
+
 def test_identity_token_asks_for_the_claude_audience(fake):
     fake["sts"] = FakeClient({"WebIdentityToken": "jwt", "Expiration": None})
     assert aws.identity_token("us-east-2") == "jwt"

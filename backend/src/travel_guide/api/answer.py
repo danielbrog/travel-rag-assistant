@@ -31,6 +31,9 @@ from travel_guide.vocabulary import province_named
 
 MAX_HISTORY = 3
 MAX_HISTORY_ANSWER_CHARS = 8000  # accepted; each is cut to 4,000 before it reaches Claude
+# How Neon (and Postgres) word a refused password; checked against Neon's pooled host on
+# 2026-12-22. psycopg gives no SQLSTATE for a failed connection, so the text is all there is.
+PASSWORD_REFUSED = "password authentication failed"
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["answer"])
@@ -93,7 +96,14 @@ class Store:
 
     def connection(self) -> AbstractContextManager[psycopg.Connection]:
         # Autocommit: retrieve() runs its own transaction, never inside one of ours (ADR 0014).
-        return connect(self.url, autocommit=True, connect_timeout=NEON_CONNECT_S)
+        try:
+            return connect(self.url, autocommit=True, connect_timeout=NEON_CONNECT_S)
+        except psycopg.OperationalError as exc:
+            # The message names the role and host, so it is never logged.
+            if PASSWORD_REFUSED in str(exc):
+                logger.warning("database password refused: reading the URL again next question")
+                aws.forget_parameters()  # the password changed: SSM has the new URL
+            raise
 
     def reserve(self, conn: psycopg.Connection) -> date | None:
         return guards.reserve(conn, self.cap)
@@ -169,7 +179,9 @@ def answer(
     followup = any(q.strip() for q in earlier) or bool(body.suggested_question)
     searches = 0
     try:
+        connecting = time.perf_counter()
         with store.connection() as conn:  # closed before the Claude call
+            connected = time.perf_counter()
             day = store.reserve(conn)
             if day is None:
                 raise ApiError(429, "daily_limit", "The daily demo limit is reached.")
@@ -181,6 +193,16 @@ def answer(
                 return [hit for hit in hits if a.is_wikivoyage(hit)]  # only what we can link to
 
             hits = get_strategy().retrieve(search, body.question, earlier, body.suggested_question)
+        # Before the budget check, so a cold question that runs out of time still logs them.
+        # setup: from the request reaching the app to the connect (the first SSM read included),
+        # not the cold start before it (Lambda's REPORT "Init Duration" and the gateway's time);
+        # connect: Neon waking; retrieve: the cap, the first-use model load and the searches.
+        logger.info(
+            "timings: setup_ms=%d connect_ms=%d retrieve_ms=%d",
+            (connecting - start) * 1000,
+            (connected - connecting) * 1000,
+            (time.perf_counter() - connected) * 1000,
+        )
         if not hits and body.province:  # narrowed to a province with nothing that matches
             text = (
                 f"The guide doesn't have anything on that in {body.province}. "

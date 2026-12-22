@@ -8,6 +8,7 @@ never a parameter value or a token (ADR 0009).
 """
 
 import logging
+import time
 from functools import cache
 from typing import Any
 
@@ -55,7 +56,7 @@ def _status(exc: Exception) -> int:
 
 @cache  # successes only: a raised exception isn't cached, so the next request tries again
 def read_parameter(name: str, region: str) -> str:
-    """A SecureString parameter, decrypted. Kept for the life of the process."""
+    """A SecureString parameter, decrypted. Kept until forget_parameters() or a new process."""
     from botocore.exceptions import BotoCoreError, ClientError
 
     try:
@@ -64,6 +65,11 @@ def read_parameter(name: str, region: str) -> str:
         logger.warning("ssm read failed: %s", _code(exc))
         raise ParameterUnavailable("Could not read a setting") from None
     return response["Parameter"]["Value"]
+
+
+def forget_parameters() -> None:
+    """Drop the kept values, so the next read_parameter asks SSM again (a changed password)."""
+    read_parameter.cache_clear()
 
 
 def identity_token(region: str) -> str:
@@ -75,6 +81,7 @@ def identity_token(region: str) -> str:
     """
     from botocore.exceptions import BotoCoreError, ClientError
 
+    started = time.perf_counter()  # includes loading boto3 on the first call
     try:
         response = _client("sts", region).get_web_identity_token(
             Audience=[AUDIENCE], SigningAlgorithm="RS256", DurationSeconds=TOKEN_SECONDS
@@ -88,4 +95,5 @@ def identity_token(region: str) -> str:
     except BotoCoreError as exc:
         logger.warning("sts token failed: %s", _code(exc))
         raise TokenUnavailable("STS unreachable") from None
+    logger.info("sts token ms=%d", (time.perf_counter() - started) * 1000)
     return response["WebIdentityToken"]
