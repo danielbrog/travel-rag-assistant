@@ -24,6 +24,7 @@ from travel_guide.api.errors import ApiError
 from travel_guide.config import Settings, get_settings
 from travel_guide.db.connection import connect
 from travel_guide.followup import get_strategy
+from travel_guide.limits import NEON_CONNECT_S, REFUND_CONNECT_S
 from travel_guide.prompt import SUGGESTION_MAX_CHARS
 from travel_guide.retrieve import MAX_QUESTION_CHARS, Hit, RetrievalError, retrieve
 from travel_guide.vocabulary import province_named
@@ -92,7 +93,7 @@ class Store:
 
     def connection(self) -> AbstractContextManager[psycopg.Connection]:
         # Autocommit: retrieve() runs its own transaction, never inside one of ours (ADR 0014).
-        return connect(self.url, autocommit=True, connect_timeout=5)
+        return connect(self.url, autocommit=True, connect_timeout=NEON_CONNECT_S)
 
     def reserve(self, conn: psycopg.Connection) -> date | None:
         return guards.reserve(conn, self.cap)
@@ -104,7 +105,7 @@ class Store:
 
     def refund(self, day: date) -> None:
         try:
-            with connect(self.url, autocommit=True, connect_timeout=2) as conn:
+            with connect(self.url, autocommit=True, connect_timeout=REFUND_CONNECT_S) as conn:
                 guards.refund(conn, day)
         except psycopg.Error as exc:  # best effort: a lost refund costs one place today
             logger.warning("refund failed: %s", type(exc).__name__)

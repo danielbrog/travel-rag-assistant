@@ -13,9 +13,10 @@ from typing import Any
 
 import anthropic
 
+from travel_guide.limits import AWS_CONNECT_S, AWS_READ_S
+
 AUDIENCE = "https://api.anthropic.com"
 TOKEN_SECONDS = 300  # STS's default; the SDK exchanges it at once
-_CONNECT_S, _READ_S = 1, 2  # at most about 3 s a call
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,9 @@ def _client(service: str, region: str) -> Any:
     import boto3  # here, so local runs and the CLIs never load it
     from botocore.config import Config
 
-    config = Config(connect_timeout=_CONNECT_S, read_timeout=_READ_S, retries={"max_attempts": 0})
+    config = Config(
+        connect_timeout=AWS_CONNECT_S, read_timeout=AWS_READ_S, retries={"max_attempts": 0}
+    )
     # GetWebIdentityToken isn't served by the global STS endpoint, so name the regional one.
     endpoint = f"https://sts.{region}.amazonaws.com" if service == "sts" else None
     return boto3.client(service, region_name=region, endpoint_url=endpoint, config=config)

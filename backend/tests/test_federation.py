@@ -13,7 +13,7 @@ from anthropic.lib.credentials import WorkloadIdentityError
 from fakes import hit
 
 from travel_guide import answer as a
-from travel_guide import aws
+from travel_guide import aws, limits
 from travel_guide.config import Federation
 
 FED = Federation("fdrl_test", "org-test", "svac_test", "wrkspc_test")
@@ -158,23 +158,13 @@ def test_the_token_is_asked_for_in_the_lambdas_region(monkeypatch):
 @pytest.mark.parametrize(
     ("elapsed", "federated", "expected"),
     [
-        (1.0, False, a.CLAUDE_TIMEOUT_S),
-        (1.0, True, a.CLAUDE_TIMEOUT_S),
+        (1.0, False, limits.CLAUDE_TIMEOUT_S),
+        (1.0, True, limits.CLAUDE_TIMEOUT_S),
         (8.0, True, 7.0),
         (10.5, True, None),
-        (10.5, False, a.CLAUDE_TIMEOUT_S),
+        (10.5, False, limits.CLAUDE_TIMEOUT_S),
         (20.5, False, None),
     ],
 )
 def test_claude_timeout_fits_the_time_left(elapsed, federated, expected):
     assert a.claude_timeout(elapsed, federated) == expected
-
-
-def test_the_budget_fits_inside_lambdas_30_seconds():
-    response_s = 3
-    assert a.BEFORE_APP_S + a.REQUEST_BUDGET_S + response_s <= 30
-    assert a.SIGNIN_RESERVE_S + a.MIN_CLAUDE_S < a.REQUEST_BUDGET_S
-    exchange = a.EXCHANGE_TIMEOUT
-    sts = aws._CONNECT_S + aws._READ_S
-    # At least 1 s spare for loading the STS client.
-    assert sts + exchange.connect + exchange.read + exchange.write + 1 <= a.SIGNIN_RESERVE_S

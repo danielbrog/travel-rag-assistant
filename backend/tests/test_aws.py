@@ -7,7 +7,7 @@ import botocore.session
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
-from travel_guide import aws
+from travel_guide import aws, limits
 
 SECRET = "neon-pooled-url-sentinel-0451"  # a stand-in; never a real URL shape (secret scan)
 
@@ -59,7 +59,10 @@ def test_clients_are_short_unretried_and_sts_is_regional(monkeypatch):
     assert sts["endpoint_url"] == "https://sts.us-east-2.amazonaws.com"
     assert ssm["endpoint_url"] is None
     config = sts["config"]
-    assert (config.connect_timeout, config.read_timeout) == (1, 2)
+    assert (config.connect_timeout, config.read_timeout) == (
+        limits.AWS_CONNECT_S,
+        limits.AWS_READ_S,
+    )
     assert config.retries["max_attempts"] == 0
 
 

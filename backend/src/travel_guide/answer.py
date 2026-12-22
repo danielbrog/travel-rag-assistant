@@ -21,24 +21,27 @@ from anthropic.lib.credentials import WorkloadIdentityCredentials, WorkloadIdent
 
 from travel_guide import aws
 from travel_guide.config import Federation
+from travel_guide.limits import (
+    CLAUDE_TIMEOUT_S,
+    EXCHANGE_CONNECT_S,
+    EXCHANGE_READ_S,
+    EXCHANGE_WRITE_S,
+    MIN_CLAUDE_S,
+    REQUEST_BUDGET_S,
+    SIGNIN_RESERVE_S,
+)
 from travel_guide.prompt import SUGGEST_TAG, SUGGESTION_MAX_CHARS, SUMMARY_TAG, SYSTEM_PROMPT
 from travel_guide.retrieve import Hit
 
 MAX_TOKENS = 900  # about 500-600 words: answers aim for under 250, then the summary tags
-CLAUDE_TIMEOUT_S = 12.0  # no retries: the gateway gives up at 30 s (ADR 0015)
-# The time budget (ADR 0015 amendment of 2026-12-21). Lambda and the gateway stop a request at
-# 30 s, and a request cut off there never refunds its cap place, so a question must be done
-# within REQUEST_BUDGET_S of reaching the app (the clock starts in main.py's middleware, before
-# the first-use SSM read). Of the 5 s left, BEFORE_APP_S is for the gateway and a cold start
-# before our code runs, the rest for the response. On federation, SIGNIN_RESERVE_S is kept for a
-# token from STS (about 3 s at most), its exchange (EXCHANGE_TIMEOUT, about 5 s at most) and
-# loading the STS client.
-REQUEST_BUDGET_S = 25.0
-BEFORE_APP_S = 2.0  # an estimate until slice 12d measures cold starts
-SIGNIN_RESERVE_S = 10.0
-MIN_CLAUDE_S = 5.0  # less than this left: refunded 503 rather than a call likely cut off
-# The SDK's own exchange timeout is 30 s and our Claude timeout doesn't cover it.
-EXCHANGE_TIMEOUT = httpx2.Timeout(connect=1.0, read=3.0, write=1.0, pool=1.0)
+# The time limits and how they add up to 30 s are in limits.py. The SDK's own exchange timeout
+# is 30 s and our Claude timeout doesn't cover it, so the exchange gets its own.
+EXCHANGE_TIMEOUT = httpx2.Timeout(
+    connect=EXCHANGE_CONNECT_S,
+    write=EXCHANGE_WRITE_S,
+    read=EXCHANGE_READ_S,
+    pool=EXCHANGE_CONNECT_S,
+)
 HISTORY_ANSWER_CHARS = 4000  # each earlier answer is cut to this before it is sent
 QUOTE_CHARS = 300
 WIKIVOYAGE = "https://en.wikivoyage.org/"
