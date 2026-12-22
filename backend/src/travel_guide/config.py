@@ -1,10 +1,13 @@
 """App settings, read once from environment variables (and backend/.env when run locally).
 
 This is the only module that reads the environment: every other module calls get_settings().
-Secrets (Anthropic API key, access code, database URL) are plain environment variables here; in
-Lambda they are filled from SSM Parameter Store.
+Locally, secrets (Anthropic API key, database URL) are plain environment variables. On Lambda there
+is no Anthropic key: the app signs in with its AWS identity (federation ids below), and the pooled
+Neon URL is read from SSM Parameter Store on first use by the answer route, not here: this module
+reads settings only and makes no network calls.
 """
 
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -18,6 +21,17 @@ LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 # it (such as the Lambda image, where ingest never runs) falls back to the current folder.
 _HERE = Path(__file__).resolve()
 _REPO_ROOT = _HERE.parents[3] if len(_HERE.parents) > 3 else Path.cwd()
+
+
+@dataclass(frozen=True)
+class Federation:
+    """The Claude console ids for signing in with the Lambda's AWS identity. Not secrets: they
+    are useless without a token for the Lambda's role."""
+
+    rule_id: str
+    organization_id: str
+    service_account_id: str | None = None
+    workspace_id: str | None = None
 
 
 class Settings(BaseSettings):
@@ -51,7 +65,63 @@ class Settings(BaseSettings):
     # env: DAILY_QUESTION_CAP. Questions answered per UTC day, across all visitors.
     daily_question_cap: int = Field(default=200, ge=0)
 
-    @field_validator("anthropic_api_key", "access_code", mode="before")
+    # Deployed app only. env: DATABASE_URL_PARAMETER, the name of the SSM SecureString holding the
+    # pooled Neon URL; when set, the answer route reads it instead of DATABASE_URL. The CLIs
+    # (migrate, ingest, eval) always use DATABASE_URL. env: AWS_REGION, set by Lambda itself.
+    database_url_parameter: str | None = None
+    aws_region: str | None = None
+    # Deployed app only: Claude sign-in by workload identity federation, under the SDK's own env
+    # names. Rule and organization ids are both needed; with them set, any API key is ignored.
+    anthropic_federation_rule_id: str | None = None
+    anthropic_organization_id: str | None = None
+    anthropic_service_account_id: str | None = None
+    anthropic_workspace_id: str | None = None  # set it: the rule maps to one workspace
+
+    @property
+    def claude_federation(self) -> Federation | None:
+        """The federation ids, or None unless both required ones are set (half-set = unset)."""
+        if not (self.anthropic_federation_rule_id and self.anthropic_organization_id):
+            return None
+        return Federation(
+            self.anthropic_federation_rule_id,
+            self.anthropic_organization_id,
+            self.anthropic_service_account_id,
+            self.anthropic_workspace_id,
+        )
+
+    def half_set_federation(self) -> list[str]:
+        """The missing required federation id when only one of the two is set, else []."""
+        federation = {
+            "ANTHROPIC_FEDERATION_RULE_ID": self.anthropic_federation_rule_id,
+            "ANTHROPIC_ORGANIZATION_ID": self.anthropic_organization_id,
+        }
+        if not any(federation.values()):
+            return []
+        return [name for name, value in federation.items() if not value]
+
+    def missing_for_answers(self) -> list[str]:
+        """Names (never values) of the variables the answer route still needs."""
+        missing = [] if self.access_code else ["ACCESS_CODE"]
+        if self.claude_federation is None and self.anthropic_api_key is None:
+            missing += self.half_set_federation() or [
+                "ANTHROPIC_API_KEY or ANTHROPIC_FEDERATION_RULE_ID"
+            ]
+        uses_aws = self.claude_federation is not None or self.database_url_parameter
+        if uses_aws and not self.aws_region:
+            missing.append("AWS_REGION")
+        return missing
+
+    @field_validator(
+        "anthropic_api_key",
+        "access_code",
+        "database_url_parameter",
+        "aws_region",
+        "anthropic_federation_rule_id",
+        "anthropic_organization_id",
+        "anthropic_service_account_id",
+        "anthropic_workspace_id",
+        mode="before",
+    )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         # An empty or blank variable means "not set", so the route stays closed.

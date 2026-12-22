@@ -1,7 +1,8 @@
 import logging
 import sys
+import time
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from travel_guide.api import answer, health
 from travel_guide.api.errors import add_error_handlers
@@ -24,6 +25,11 @@ def configure_logging(level: str) -> None:
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
+    logger = logging.getLogger("travel_guide")
+    if missing := settings.missing_for_answers():  # names only, never values
+        logger.warning("answers are off until set: %s", ", ".join(missing))
+    elif half := settings.half_set_federation():  # a key is set, so answers still work
+        logger.warning("federation ignored, using the API key; missing: %s", ", ".join(half))
 
     app = FastAPI(
         title="Brog's Travel Guide API",
@@ -34,6 +40,14 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(answer.router, prefix="/api")
     add_error_handlers(app)
+
+    @app.middleware("http")
+    async def start_clock(request: Request, call_next):
+        # The answer route's time budget counts from here: before the body is read, the access
+        # code is checked or the Neon URL is read from SSM (ADR 0015 amendment of 2026-12-21).
+        request.state.started = time.perf_counter()
+        return await call_next(request)
+
     return app
 
 
