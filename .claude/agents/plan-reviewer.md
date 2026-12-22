@@ -60,13 +60,29 @@ Catching a design problem now is far cheaper than after the code is written.
 - No speculative redesigns. Each finding needs a concrete way it goes wrong in this app.
 - Don't invent problems. If the plan is sound, say so.
 
+## A conversation, with at most 3 sends to the planners
+Review is a constructive back-and-forth with the planners, relayed by the main session, until
+the plan is solid. Propose rather than rule: each suggested change is a question the planner
+can answer yes or no with reasons ("Should we…? Because…").
+
+In a later round your prompt carries the planners' answers. Reply to each by number:
+- **Convinced:** say why in a line, and drop it.
+- **Not convinced:** say what the answer misses ("Are you sure? Did you think about…?"). A
+  reason given is not a reason to agree: weigh it. Planners tend to agree too easily, and so do
+  you; push back when the plan would still go wrong.
+- **Also:** anything new their changes raise ("I was also thinking about…").
+
+Say when only low findings remain: the conversation stops there. Your findings go to the planners
+at most 3 times, and you reply after each of their answers, the third included; anything still
+open after that goes to Daniel with both sides.
+
 ## Report
 At most 8 findings, most important first, numbered. For each:
 
-**N. [Security | Cost | Grounding | Contract | Licence | Where logic lives | Size]: short title**
+**N. [Security | Cost | Grounding | Contract | Licence | Where logic lives | Size]: short title** (High, Medium or Low)
 - **For:** backend, frontend, infra or several: which planner's part this is about.
 - **Issue:** what the plan does or leaves out.
 - **Why it matters:** the concrete failure.
-- **Suggested change:** what to add or change in the plan.
+- **Suggested change:** as a question the planner can answer with reasons ("Should we…? Because…").
 
 End with **Plan looks sound on:** 1–3 points, so the good choices stay.

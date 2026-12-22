@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from travel_guide.config import get_settings
-from travel_guide.embeddings import DIMENSIONS, MAX_TOKENS, MODEL_NAME, Embedder
+from travel_guide.embedding_check import problems
+from travel_guide.embeddings import MAX_TOKENS, Embedder
 from travel_guide.ingest import embed
 from travel_guide.ingest.chunk import chunk_article
 from travel_guide.ingest.parse import parse_dump, write_articles
@@ -23,16 +24,9 @@ def embedder() -> Embedder:
 
 def test_vectors_match_the_snapshot(embedder):
     # A failure means fastembed or the model files changed the vectors: every chunk would need
-    # re-embedding before queries match (ADR 0013). Tolerance covers onnxruntime differences
-    # between Windows and Linux (about 1e-6).
-    assert SNAPSHOT["model"] == MODEL_NAME
-    texts = [t["text"] for t in SNAPSHOT["texts"]]
-    vectors = embedder.embed(texts)
-    assert vectors.shape == (len(texts), DIMENSIONS)
-    assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-5)
-    for saved, vector in zip(SNAPSHOT["texts"], vectors, strict=True):
-        assert float(np.dot(vector, saved["vector"])) >= 0.9999, saved["text"][:40]
-        assert len(embedder.token_spans(saved["text"])) == saved["tokens"]
+    # re-embedding before queries match (ADR 0013). The rule lives in embedding_check, which the
+    # Docker build also runs on the model baked into the image.
+    assert problems(embedder, SNAPSHOT) == []
 
 
 def test_text_past_the_limit_is_cut_off(embedder):

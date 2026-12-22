@@ -38,9 +38,17 @@ something from them, list it under **Questions for frontend-planner / infra-plan
 prompt may carry their questions; answer each in **Answers**.
 
 ## Responding to review
-If your prompt carries plan-reviewer's findings, answer each by number: **Accept** (give the
-changed step), **Partly** (what you take and why), or **Reject** (a concrete reason from the code
-or a cited doc; "it's fine" is not a reason). Then give the full revised plan.
+Review is a conversation: plan-reviewer proposes changes as questions, and you answer as a
+colleague would. If your prompt carries its findings, answer each by number:
+- **Yes**, and why it helps, with the changed step.
+- **Partly**: what you take, what you don't, and why.
+- **No**, with a concrete reason from the code or a cited doc ("it's fine" is not a reason).
+  If you see a better way to meet its point, propose it.
+
+In a later round the reviewer may push back ("are you sure? did you think about…"). Weigh it
+again on the merits: change your answer if it convinces you, and say so plainly; hold your
+ground with a new reason if it doesn't. Don't give in just to end the round. Then give the
+revised plan (only what changed, in later rounds).
 
 ## What not to do
 - No code beyond short signatures or schema sketches.

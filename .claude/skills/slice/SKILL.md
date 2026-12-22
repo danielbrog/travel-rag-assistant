@@ -22,11 +22,17 @@ Each step waits for Daniel where it says so. Never skip ahead.
   and tests and docs apart). Real code well over about 400 lines: split it first.
 - For slices touching the backend's data or retrieval, infra, the cost guards, or more than one
   area, run the `plan-reviewer` agent on the draft plan. Skip it for small UI or docs slices.
-  - If planners wrote the draft, send each finding to the planner its **For:** line names
-    (resume it with SendMessage). Each answers Accept, Partly or Reject and gives a revised
-    plan. One round only.
-  - Show the plan with a table: finding, planner's answer, reason. Daniel settles any Partly
-    or Reject.
+  - If planners wrote the draft, review is a conversation between plan-reviewer and the
+    planners, which you relay (resume each with SendMessage):
+    - Send each finding to the planner its **For:** line names. It answers yes, partly or no,
+      with reasons, and gives its revised plan.
+    - Send the answers and the revised plan back to plan-reviewer. It replies to each answer
+      (convinced, or not and why) and raises anything new the changes bring.
+    - Repeat until only low findings remain: at most **3 sends** to the planners, and
+      plan-reviewer replies after each (the third included). Fold any last low findings in
+      yourself, and mark them in the table as folded in, including any a planner said no to.
+  - Show the plan with a table: finding, planner's answer, reviewer's reply, by round.
+    Anything still unsettled goes to Daniel as a decision, with both sides.
   - Without planners, fold the findings into the plan yourself, noting which changed it.
 - Stop and wait for a yes. If Daniel changes the plan, show the new plan unless the change is
   trivial.

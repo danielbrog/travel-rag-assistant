@@ -48,4 +48,15 @@ updates:
       - dependency-name: "hashicorp/aws"
         update-types: ["version-update:semver-major"]
 
-  # Added by the slice that creates it: docker (backend/ image)
+  # The backend image's base images (backend/Dockerfile): monthly, one grouped PR. Python stays
+  # on 3.12 like pyproject.toml; a new minor is a deliberate change across both.
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: monthly
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

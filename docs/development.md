@@ -59,6 +59,32 @@ uv run ruff format .                            # format
 
 http://localhost:8000/api/health should show `{"status":"ok"}`, and http://localhost:8000/api/docs shows the API docs. The health check never touches the database.
 
+### Backend image
+
+The deployed backend is a container image (`backend/Dockerfile`, [ADR 0005](decisions/0005-serverless-deployment.md)): Python 3.12 slim, the locked packages, the embedding model built in, and AWS Lambda Web Adapter, which hands Lambda's requests to uvicorn on port 8080. Only the files `backend/.dockerignore` lets in reach it (source `.py`, `.sql` and `.toml`, the lockfile and the embedding snapshot), never `.env`. The build checks the built-in model against the embedding snapshot offline and fails if it differs. Docker Desktop must be running. From `backend/`:
+
+```
+docker build --pull --platform linux/amd64 --provenance=false -t travel-guide-backend:dev .
+```
+
+`--pull` fetches the latest patch of the Python base image each time (otherwise Docker may reuse an old local copy). The first build downloads the packages and the model (a few minutes); after a code change only the source layer is rebuilt. The image is about 800 MB unpacked, about 225 MB compressed. To try it the way Lambda runs it (read-only except `/tmp`, as an arbitrary user), in PowerShell. The first command keeps its window busy until Ctrl+C, so run the health check in a second window:
+
+```
+docker run --rm --read-only --tmpfs /tmp --user 12345:12345 -p 127.0.0.1:8080:8080 travel-guide-backend:dev
+```
+
+```
+curl.exe http://127.0.0.1:8080/api/health
+docker run --rm --network none --read-only --tmpfs /tmp --user 12345:12345 travel-guide-backend:dev python -c "from travel_guide.embeddings import get_embedder; print(get_embedder().embed(['ski hills']).shape)"
+docker run --rm --read-only --tmpfs /tmp --user 12345:12345 --network travel-guide_default -e DATABASE_URL=postgresql://travel@travel-guide-db:5432/travel travel-guide-backend:dev python -m travel_guide.retrieve "ski hills near Banff"
+```
+
+- The health check answers `{"status":"ok"}` (outside Lambda the adapter stays idle and uvicorn answers directly; stop it with Ctrl+C). Questions answer 503 there: the image holds no settings.
+- The embed prints `(1, 384)` with no network: the model is in the image.
+- The last one searches the local database (start it and load it first) from inside the image, on the Docker network the database runs on.
+- In Git Bash, set `MSYS_NO_PATHCONV=1` first, or `/tmp` becomes a Windows path.
+- The image keeps ONNX Runtime's telemetry off (`ORT_DISABLE_TELEMETRY=1`) and uvicorn's access log off, so Lambda's logs hold errors and timings only. CI's "Backend image" job checks both, and runs the health check and the embed as above.
+
 ## Front end
 
 The Angular chat page lives in `frontend/` (Angular 22: standalone components, signals, no zone.js; tests run on Vitest). From `frontend/`:
@@ -139,7 +165,12 @@ uv run python -m travel_guide.ingest.embed       # chunk, embed and load them in
   - `--limit N` loads only the first N articles for a quick try; it still replaces everything in the database.
   - Every load empties the activity and season tags; re-run tagging after it (slice 5).
   - Change any chunking or parsing rule → bump `CHUNKER_VERSION` in `ingest/chunk.py` and reload.
-- **The embedding snapshot:** `tests/test_embeddings.py` checks the model still gives the vectors saved in `tests/fixtures/embedding_snapshot.json`. If it fails after a fastembed upgrade or a change in the model files on Hugging Face, the stored chunks no longer match new questions. Regenerate it with `uv run python tests/make_embedding_snapshot.py` only once you've decided to keep the change, then reload everything.
+- **The embedding snapshot:** `tests/test_embeddings.py` checks the model still gives the vectors saved in `tests/fixtures/embedding_snapshot.json`. If it fails after a fastembed upgrade or a change in the model files on Hugging Face, the stored chunks no longer match new questions. Regenerate it only once you've decided to keep the change. The same check runs in the image build (`travel_guide/embedding_check.py`), so nothing ships with a model that doesn't match the stored chunks. To keep new model files, in this order:
+  1. Rename `data/models` to `data/models-old` (a backup; otherwise your old copy of the model is reused and nothing seems to change), then run `uv run python tests/make_embedding_snapshot.py`. It downloads the new files into `data/models`, where every later command finds them.
+  2. Build the image (above). Its check must pass against the new snapshot; if it doesn't, stop: nothing has been reloaded yet.
+  3. Commit the snapshot and merge it (CI downloads the model afresh and checks it too).
+  4. Reload the local database, then Neon.
+  5. Deploy the backend right away: until then the live app embeds questions with the old model. Then delete `data/models-old`.
 - **What parsing keeps:** rules in `ingest/wikitext.py` decide which templates become text (for example `{{km|5}}` → "5 km", region lists, place markers); every other template is dropped. To keep a new one, add a line to `INLINE_TEMPLATES` or `_template_text` with a test.
 - **Where files go:** `data/` at the repo root, git-ignored. Set `DATA_DIR` to use another folder.
 - **Tests** use a small invented fixture in `backend/tests/fixtures/`, never the real dump. `test_embeddings.py` needs the model, so the first test run downloads it.
