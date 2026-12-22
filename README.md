@@ -43,7 +43,7 @@ It runs on your own machine with uv, Docker and Node.js; the [developer guide](d
 
 I plan the larger picture and the architecture decisions myself, and build with Claude Code in small pull requests so I can scrutinize the code being built and make sure it's to the specifications I expect. Each design decision is written up in [`docs/decisions/`](docs/decisions/), and the planning and review agents are in [`.claude/`](.claude/).
 
-Safety is built in from the first commit. CI runs on every pull request, a secret scan runs before every commit, and cost circuit breakers (a daily question limit, API throttling, a Claude spending limit and an AWS budget alert) stop a public demo from running up a bill. The target is about $5 a month in total, Claude included. The app also asks for an access code, published here once it's live. The code stops casual bots; it isn't meant as security.
+Safety is built in from the first commit. CI runs on every pull request, a secret scan runs before every commit, and cost circuit breakers (a daily question limit, API throttling, a Claude spending limit and an AWS budget alert) stop a public demo from running up a bill. The target is about $5 a month in total, Claude included. The app also asks for an access code: **`poutine-and-beavertails`**. The code stops casual bots; it isn't meant as security.
 
 ## Data and licence
 
