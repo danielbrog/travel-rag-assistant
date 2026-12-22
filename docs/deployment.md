@@ -295,7 +295,7 @@ Remove the `DATABASE_URL` line from `backend/.env`, so `embed` can't reload Neon
 
 ## 9. The backend image: ECR
 
-Terraform creates a private ECR repository, `travel-guide-backend`, where the backend's container image is stored ([ADR 0005](decisions/0005-serverless-deployment.md)). Terraform doesn't build or upload the image: `scripts/deploy_backend.py` does, and from slice 12d it also switches the Lambda to the new image. Each image is tagged with the first 12 characters of its git commit; a tag can never be reused, so a tag always names one build.
+Terraform creates a private ECR repository, `travel-guide-backend`, where the backend's container image is stored ([ADR 0005](decisions/0005-serverless-deployment.md)). Terraform doesn't build or upload the image: `scripts/deploy_backend.py` does, and it also switches the Lambda to the new image (section 10). Each image is tagged with the first 12 characters of its git commit; a tag can never be reused, so a tag always names one build.
 
 ### Create it
 
@@ -308,13 +308,13 @@ Signed in, with Docker Desktop running, from the repository root on an up-to-dat
 ```powershell
 $env:AWS_PROFILE = "[profile-name]"
 py -3 -I scripts/deploy_backend.py --dry-run   # builds and checks the image, prints the push commands
-py -3 -I scripts/deploy_backend.py             # builds, pushes (and, from 12d, updates the Lambda)
+py -3 -I scripts/deploy_backend.py             # builds, pushes and updates the Lambda
 ```
 
 - The build is the same as CI's (`--pull`, `linux/amd64`), including the model check. The first one takes several minutes; later ones reuse Docker's cache, so a code-only change pushes a small layer.
 - It refuses to run when `backend/` has uncommitted or untracked files, or git-ignored `.py`, `.sql` or `.toml` files under `backend/src` (a dry run only warns): the image would then hold code that isn't in the commit its tag names. Commit or remove them.
 - If ECR already has the commit's image, it skips the build and push (and only updates the Lambda). That makes a rerun after a failure quick, and redeploying an older commit is: check it out, run the script.
-- It prints `Image tag: [tag]`. Slice 12d's first `terraform apply` needs it.
+- It prints `Image tag: [tag]`. Section 10's first `terraform apply` needs one.
 - The ECR login lasts while the script runs. It is saved in a throwaway Docker settings folder that the script deletes at the end, not in your own settings: Docker Desktop keeps logins in Windows Credential Manager, which refuses ECR's long password (`error storing credentials`). If the script is killed (for example the window is closed), delete any `deploy-backend-docker-*` folder in `%TEMP%`: it holds the login, valid for 12 hours. Output is masked; don't paste raw `aws` or `docker` output anywhere, as it holds the account id.
 - Optional, the scan of an image's OS packages: `aws ecr describe-image-scan-findings --repository-name travel-guide-backend --image-id imageTag=[tag] --region [region] --query "imageScanFindings.findingSeverityCounts"`.
 
@@ -336,3 +336,126 @@ The build downloads the model and checks it against the embedding snapshot. Dock
 
   The build reuses that image's model folder instead of downloading, and the check still runs against the snapshot. `--dry-run --model-from [tag]` tries it without pushing (it logs in to ECR to read the image). If the commit is already pushed, the flag isn't needed and the script says so.
 - **Accept the new model files:** follow the [developer guide's embedding snapshot steps](development.md#ingest) (new snapshot, reload local and Neon), then deploy straight away.
+
+## 10. The backend Lambda
+
+Terraform creates the backend's Lambda function, the IAM role it runs as, its log group (kept 14 days) and the ECR permission that lets Lambda pull the image ([ADR 0005](decisions/0005-serverless-deployment.md)). The function signs in to Claude with its own role through workload identity federation, so there is no Anthropic key in AWS, and reads the pooled Neon URL from SSM on its first question ([ADR 0006](decisions/0006-terraform.md), [ADR 0015](decisions/0015-answer-endpoint.md)). Nothing here is public yet: the next slice adds the API Gateway address in front of it. Do the steps in order; every `aws` command names the region (`[region]`, the Neon database's region, as in `terraform.tfvars`).
+
+### Before you start
+
+- An image with the timing log lines is in ECR: on an up-to-date `main`, run `py -3 -I scripts/deploy_backend.py` (section 9) and note the `Image tag:` it prints.
+- Signed in (`$env:AWS_PROFILE`, `aws sso login`), from the repository root unless a step says otherwise.
+
+### 1. A Claude workspace with the $5 limit
+
+The limit is the hard stop on Claude spending ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). Use a workspace of its own, not the default one: a default-workspace limit might not count all usage, and nothing else should share the app's $5.
+
+1. In the Claude console, [Workspaces](https://platform.claude.com/settings/workspaces): **Create workspace**, for example `travel-guide`. Note its id (`wrkspc_…`, in the **ID** column).
+2. [Spend limits](https://platform.claude.com/spending/spend-limits): under **Workspace limits** pick that workspace, **Set limit** next to **Monthly spend limit**, $5. Check it shows.
+
+### 2. Outbound federation is on
+
+The account-wide switch that lets roles ask STS for tokens meant for outside services. It is already on for this account; check, and note the issuer URL the console needs:
+
+```powershell
+aws iam get-outbound-web-identity-federation-info
+```
+
+It prints `JwtVendingEnabled` (should be `true`) and `IssuerIdentifier`, the issuer URL (`https://[id].tokens.sts.global.api.aws`). Only if it says `false`, or the command fails with `FeatureDisabled`: `aws iam enable-outbound-web-identity-federation`.
+
+### 3. The Claude console: connect the workload
+
+In the Claude console: **Workload identity** → **Connect workload** → **AWS**.
+
+- **Issuer:** the URL from step 2.
+- **Service account:** create one, for example `travel-guide-lambda`, and add it to the step 1 workspace ([Service accounts](https://platform.claude.com/keys/service-accounts), **Add to workspace**).
+- **Rule:** the subject is this exact role ARN, with no `*`: `arn:aws:iam::[account-id]:role/travel-guide-backend-lambda`. Your account id: `aws sts get-caller-identity --query Account --output text` (don't paste it anywhere else). The role needn't exist yet.
+- **Audience:** `https://api.anthropic.com`.
+- **Workspace:** the step 1 workspace only, not "all workspaces".
+- **Scope:** `workspace:inference` (the wizard fills in `workspace:developer`: change it). **Token lifetime:** keep 600 s.
+
+Note four ids for `terraform.tfvars`: the rule (`fdrl_…`), your organization (a UUID, under **Settings** → **Organization**), the service account (`svac_…`) and the workspace (`wrkspc_…`).
+
+### 4. The database URL in SSM
+
+The app's URL is the pooled `travel_app` URL from [section 8, step 4](#4-the-apps-role). It goes into SSM as an encrypted SecureString. It is typed at a hidden prompt, so it isn't shown or kept in your PowerShell history (it is briefly on the `aws` command line while it runs). First, on its own, the prompt:
+
+```powershell
+$secure = Read-Host "pooled travel_app URL" -AsSecureString
+```
+
+Paste the URL there and press Enter. Then store it, but only if it is the pooled `travel_app` URL (not the owner's or the direct one):
+
+```powershell
+$url = [System.Net.NetworkCredential]::new("", $secure).Password
+if ($url -match '^postgres(ql)?://travel_app:[^@]+@[^/]*-pooler[^/]*/') {
+  aws ssm put-parameter --name /travel-guide/database-url --type SecureString --value $url --tags Key=Project,Value=travel-rag-assistant --region [region] --query Version
+} else { "Not the pooled travel_app URL: nothing stored" }
+Remove-Variable url, secure
+```
+
+It prints `1` (the parameter's version).
+
+**Changing the password later:** store the new URL first with the same two blocks, `--overwrite` instead of `--tags Key=Project,Value=travel-rag-assistant`; then run `ALTER ROLE` as in section 8 straight after. Each warm Lambda copy then fails one question (at the connection, so no daily place is spent) and reads the new URL on the next. If questions keep failing, change any setting in `terraform.tfvars` and apply: that replaces the copies.
+
+### 5. Settings in terraform.tfvars
+
+Add the new settings to `infra/terraform.tfvars` (the names and formats are in `terraform.tfvars.example`): `backend_image_tag` (the tag from "Before you start"; the newest pushed one is shown by section 9's `describe-images` command), `access_code`, and the four ids from step 3. `daily_question_cap` and `answer_model` are optional: leave them out for the app's defaults (200, Claude Haiku). `terraform plan` stops with a clear message if a value has the wrong format.
+
+### 6. Create it
+
+From `infra/`: `terraform plan` should show **5 to add, 0 to change, 0 to destroy**: the log group, the role, the role's policy, the ECR repository policy and the function, plus `+ lambda_function_name = "travel-guide-backend"` under the outputs. The image, the two policies and the environment's values (all but `DATABASE_URL_PARAMETER`) show as `(sensitive value)`, and the policies' content is reviewed in `infra/lambda.tf` and `infra/ecr.tf` instead. Anything else: stop. Plan and apply output can still name the account id (in ARNs after apply, for example): don't paste it anywhere. Then `terraform apply` (creating the function takes a minute), and `terraform plan` once more: **No changes**.
+
+Then check the ECR permission holds only our statement (Lambda can add one of its own when the function is created; a second `plan` showing a change would mean it did):
+
+```powershell
+aws ecr get-repository-policy --repository-name travel-guide-backend --region [region] --query policyText --output text
+```
+
+One statement, `LambdaPullsTheBackendImage`. The output holds the account id: don't paste it.
+
+### 7. Check the Claude side matches
+
+Before the first question, so the $5 limit really guards what the function spends:
+
+- The console's rule lists exactly one workspace, the step 1 one (not the default, not "all workspaces"), with scope `workspace:inference` and a 600 s token lifetime.
+- Its id is the one the function uses (prints only that id): `aws lambda get-function-configuration --function-name travel-guide-backend --region [region] --query Environment.Variables.ANTHROPIC_WORKSPACE_ID --output text`
+- That workspace's spend-limit page shows $5.
+- The service account belongs to that workspace (and the default one, which every service account is in), no other.
+- After the first question (step 8), its usage shows under that workspace.
+
+Also note how many Lambda copies the account may run at once (new accounts often get 10): `aws lambda get-account-settings --region [region] --query AccountLimit.ConcurrentExecutions`.
+
+### 8. Try it by invoking it directly
+
+Nothing is public yet, so test by handing the function a request directly, shaped like the ones API Gateway will send. Write two request files (ASCII, so PowerShell adds no byte-order mark that breaks the JSON); put the access code from `terraform.tfvars` where it says (if it holds a `"` or `\`, put a `\` before each):
+
+```powershell
+@'
+{"version":"2.0","routeKey":"$default","rawPath":"/api/health","rawQueryString":"","headers":{"host":"example.invalid"},"requestContext":{"http":{"method":"GET","path":"/api/health","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"invoke-test"},"routeKey":"$default","stage":"$default","requestId":"test-1","timeEpoch":0},"isBase64Encoded":false}
+'@ | Set-Content -Encoding ascii "$env:TEMP\health.json"
+@'
+{"version":"2.0","routeKey":"$default","rawPath":"/api/answer","rawQueryString":"","headers":{"host":"example.invalid","content-type":"application/json","x-access-code":"[access-code]"},"requestContext":{"http":{"method":"POST","path":"/api/answer","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"invoke-test"},"routeKey":"$default","stage":"$default","requestId":"test-2","timeEpoch":0},"body":"{\"question\":\"What is there to do in Halifax?\"}","isBase64Encoded":false}
+'@ | Set-Content -Encoding ascii "$env:TEMP\question.json"
+```
+
+Then, one at a time:
+
+```powershell
+aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:TEMP\health.json" --region [region] "$env:TEMP\health-out.json"; Get-Content "$env:TEMP\health-out.json"
+aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:TEMP\question.json" --region [region] "$env:TEMP\answer-out.json"; Get-Content "$env:TEMP\answer-out.json"
+```
+
+- The first prints `"statusCode":200` with `{\"status\":\"ok\"}` in the body. The first call after a deploy is a cold start and takes longer.
+- The second prints `"statusCode":200` with an answer and citations in the body. A 503 or 500 says which part isn't ready (503 `database_unavailable`: SSM or Neon; 503 `upstream_unavailable` or 500 `server_error`: the Claude sign-in or Claude; see the logs).
+- The logs (errors and timings only): `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`. A sign-in refused by AWS shows `sts token failed: AccessDenied`.
+- If the invoke itself is rejected (the adapter doesn't accept the hand-written request), skip this test: the next slice tests through API Gateway with curl.
+- Delete the files after: `Remove-Item "$env:TEMP\health.json", "$env:TEMP\question.json", "$env:TEMP\health-out.json", "$env:TEMP\answer-out.json"` (the question file holds the access code).
+
+### From now on
+
+- `scripts/deploy_backend.py` now also points the function at each image it pushes and waits for the update (section 9).
+- A changed setting (`terraform.tfvars`) needs `terraform apply`, which keeps the running code.
+- `backend_image_tag` is only used when the function is created. Before anything recreates it (a `-replace`, or a destroy and apply), set it to the newest pushed tag (section 9): ECR keeps only 3, and an old tag may be gone or deploy old code.
+- A function idle for weeks goes **Inactive**: the first request after that fails while Lambda fetches the image again; a retry a little later works.
+- Don't paste the output of `aws lambda get-function-configuration` without a `--query`: it lists the environment, the access code and ids among it.
