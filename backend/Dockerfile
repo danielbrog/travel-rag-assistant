@@ -7,7 +7,7 @@
 # during the build, so a cold start never downloads it and never runs a changed model.
 
 # Named stages, so Dependabot sees every image this file uses.
-FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 FROM public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 AS adapter
 
 FROM python:3.12-slim-trixie AS base
