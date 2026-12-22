@@ -2,6 +2,7 @@
 
 import math
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -176,3 +177,50 @@ def test_format_hit_shows_lead_text_of_a_national_page():
     fields = {"section": None, "chunk_kind": "text", "listing_type": None, "listing_name": None}
     fields |= {"province": None, "distance_km": None, "content": "Short."}
     assert r.format_hit(12, hit(**fields)) == "12. 0.712  Halifax  (national)\n    Short."
+
+
+def test_search_steps_are_logged_as_they_finish_without_the_question(monkeypatch, caplog):
+    clock = iter([0.0, 3.0, 3.25, 4.0])
+    monkeypatch.setattr(r, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+
+    class Embedder:  # the load line must be out before the embed runs
+        def embed(self, texts):
+            assert "search: load_ms=3000" in caplog.text
+            return [[0.0] * 384]
+
+    class Rows:
+        def __init__(self, value):
+            self.value = value
+
+        def fetchone(self):
+            return self.value
+
+        def fetchall(self):
+            return []
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params):
+            return Rows(None)
+
+    class Connection:  # the embed line must be out before the query runs
+        def transaction(self):
+            assert "search: embed_ms=250" in caplog.text
+            return Cursor()
+
+        def execute(self, sql):
+            return Rows([[r.MODEL_NAME]])
+
+        def cursor(self, row_factory):
+            return Cursor()
+
+    monkeypatch.setattr(r, "get_embedder", Embedder)
+    with caplog.at_level("INFO", logger="travel_guide.retrieve"):
+        assert r.retrieve(Connection(), SECRET) == []
+    assert "search: query_ms=750" in caplog.text
+    assert SECRET not in caplog.text
