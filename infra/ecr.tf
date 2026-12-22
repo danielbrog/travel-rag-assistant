@@ -39,3 +39,22 @@ resource "aws_ecr_lifecycle_policy" "backend" {
     }]
   })
 }
+
+# Lets Lambda pull this function's image, now and when it fetches it again later (after weeks
+# idle, for example). Lambda can add a statement of its own when the function is created; owning
+# it here keeps it reviewed and limited to this function. ArnLike with a trailing * as AWS's
+# example does; the account holds only this app.
+resource "aws_ecr_repository_policy" "backend" {
+  repository = aws_ecr_repository.backend.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "LambdaPullsTheBackendImage"
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+      Condition = { ArnLike = { "aws:sourceArn" = "${local.backend_function_arn}*" } }
+    }]
+  })
+}

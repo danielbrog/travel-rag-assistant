@@ -3,3 +3,16 @@
 aws_region         = "[region]"                # your Neon database's region
 budget_alert_email = "you+travel@example.com"  # receives the $5 budget alerts
 site_domain        = "travel.example.com"      # the site's own address (lowercase)
+
+# The backend Lambda (docs/deployment.md section 10). Bracketed placeholders fail the checks
+# in variables.tf, so each must be replaced.
+backend_image_tag            = "[12-hex-tag]"     # printed by scripts/deploy_backend.py
+access_code                  = "[access-code]"    # printable ASCII, no spaces
+anthropic_federation_rule_id = "fdrl_[id]"        # Claude console: the federation rule
+anthropic_organization_id    = "[uuid]"           # Claude console: your organization
+anthropic_service_account_id = "svac_[id]"        # Claude console: the service account
+anthropic_workspace_id       = "wrkspc_[id]"      # the workspace with the $5 limit
+
+# Optional: leave out for the app's defaults.
+# daily_question_cap = 200
+# answer_model       = "claude-haiku-5-5"

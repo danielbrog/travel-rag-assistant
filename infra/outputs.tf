@@ -39,3 +39,8 @@ output "ecr_repository_url" {
   value       = aws_ecr_repository.backend.repository_url
   sensitive   = true # starts with the account id; terraform output -json still returns it
 }
+
+output "lambda_function_name" {
+  description = "The backend Lambda; scripts/deploy_backend.py points it at each new image."
+  value       = aws_lambda_function.backend.function_name
+}

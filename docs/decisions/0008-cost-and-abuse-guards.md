@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits)
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it)
 
 ## Context
 
@@ -42,4 +42,4 @@ Layered guards, all enforced server-side:
 
 ## Amendment (2026-12-21)
 
-With Claude sign-in by federation ([0015](0015-answer-endpoint.md), amendment of the same date), the deployed app's Claude tokens are scoped to the workspace the Claude console's federation rule maps to. The $5 spending limit, the hard stop, must be set on that workspace, and the rule must map to that one workspace only, not all of them; the deployment guide will check both (slice 12d). Failures before Claude answers, including sign-in failures and requests the time budget turns away, still give their cap place back, and requests that hang still cost only Lambda time, bounded by the API Gateway throttle.
+With Claude sign-in by federation ([0015](0015-answer-endpoint.md), amendment of the same date), the deployed app's Claude tokens are scoped to the workspace the Claude console's federation rule maps to. The $5 spending limit, the hard stop, must be set on that workspace, and the rule must map to that one workspace only, not all of them; the deployment guide will check both (slice 12d). *Amended 2026-12-22:* it does, in `docs/deployment.md` section 10, step 7 (one workspace, its id matching the function's setting, its $5 limit, the `workspace:inference` scope). Failures before Claude answers, including sign-in failures and requests the time budget turns away, still give their cap place back, and requests that hang still cost only Lambda time, bounded by the API Gateway throttle.
