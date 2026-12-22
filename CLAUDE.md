@@ -146,6 +146,6 @@ Backend deploy contract: every route carries the `/api` prefix; in Lambda, uvico
 
 A Claude Code hook (`.claude/settings.json`, `scripts/ruff_format_hook.py`) runs `ruff format` on backend Python files after each edit. Lint stays with CI and release-checker.
 
-The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL, for the app).
+The local and CI database URL (`postgresql://travel@127.0.0.1:5432/travel`) has no password on purpose: the secret scan blocks passworded database URLs. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds. Neon's URL lives only in `backend/.env` (direct URL, for migrate and ingest) and in SSM (pooled URL with the limited `travel_app` role, for the app; `docs/deployment.md` section 8).
 
 Still to come: the climate tool, and tag activities and seasons.

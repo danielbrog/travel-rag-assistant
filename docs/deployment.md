@@ -174,6 +174,7 @@ From `main`, after the pull request is merged (`git switch main; git pull`), fro
 From `main`, after the second pull request is merged (`git switch main; git pull`), and only once the status command above prints `ISSUED`. From `infra/`:
 
 1. `terraform plan` should show **1 to add, 2 to change, 0 to destroy**:
+
    - `aws_acm_certificate_validation.site` created (it only waits for the certificate; it isn't a real AWS object);
    - `aws_cloudfront_distribution.site` updated **in place** (`~`): `aliases` added, and `viewer_certificate` swapping `cloudfront_default_certificate` for the certificate, `sni-only` and `TLSv1.2_2021`;
    - `aws_s3_bucket_policy.site` updated in place, its `policy` shown as `(known after apply)`: the policy names the distribution's ARN, which Terraform reads again after the distribution changes. The policy itself comes out the same. (Any change to the distribution shows this.)
@@ -187,6 +188,7 @@ From `main`, after the second pull request is merged (`git switch main; git pull
 4. `Resolve-DnsName [site-domain]` shows the CloudFront address. Until it does, run the checks against `https://` plus `distribution_domain_name`.
 
 If this apply fails, the distribution keeps its old settings and running it again is safe:
+
 - **Timeout while waiting for `ISSUED`** (after 10 minutes): the certificate isn't issued yet. Check the record and the status command, then apply again.
 - **`InvalidViewerCertificate`:** the certificate doesn't cover the alias. Check `site_domain` is exactly the certificate's domain.
 - **`CNAMEAlreadyExists`:** the name is already on another CloudFront distribution, maybe in another account. Remove it there first.
@@ -211,3 +213,82 @@ Questions still fail until the backend arrives (slice 12): don't publish the add
 
   Expect `ISSUED  True  <expiry date>  None`: `True` means the certificate is attached to CloudFront (renewal needs that), and `None` is normal until ACM starts renewing, 45 days before the expiry date; then it reads `SUCCESS`. ACM also posts to the AWS Health Dashboard from 30 days out if renewal can't validate. If the first command prints two ARNs, a replaced certificate is still being retired: run the second with each.
 - **Undo:** remove `aliases`, put `cloudfront_default_certificate = true` back in `viewer_certificate`, apply, then delete the site's CNAME. The certificate stays (free), ready to attach again. This only helps new visitors: the site sends HSTS for a year, so a browser that has visited `[site-domain]` refuses it over anything but valid HTTPS. That's also why a lapsed renewal matters: returning visitors can't click past the error.
+
+## 8. The database: Neon
+
+The guide's data lives in a free Neon Postgres project in `[region]` ([ADR 0004](decisions/0004-postgres-pgvector-on-neon.md)). You load it from your own machine: the same `migrate` and `embed` commands as locally, pointed at Neon's **direct** URL. The deployed app connects through the **pooled** URL as its own role, `travel_app`, which can read the guide and count the day's questions but can't change or delete anything else. A leaked app URL then can't empty the guide; `migrate` and `embed` keep using the owner role. Neon is set up by hand; Terraform doesn't manage it.
+
+### Before you start
+
+- In the Neon console, the project is in `[region]` and runs Postgres 18, like the local database (Settings → General).
+- `data/processed/articles.jsonl` exists. If not, run `download` and `parse` first ([developer guide](development.md#ingest)).
+- The local Docker database is running (`docker compose up -d --wait` from `backend/`): step 4 borrows its `psql`.
+- Neon's console shows the URLs under **Connect**. With **Connection pooling** off you get the direct URL; on, the pooled URL (its host contains `-pooler`). Both carry the owner's password: never paste them anywhere but `backend/.env` and, when the backend is deployed, AWS SSM.
+
+### 1. Point the commands at Neon
+
+Put the direct URL in `backend/.env` as `DATABASE_URL=...`. `migrate`, `embed` and `eval.check` print `database: remote` while it's there.
+
+### 2. Migrate and load
+
+From `backend/`:
+
+```powershell
+uv run python -m travel_guide.db.migrate   # prints "applied 0001", "applied 0002" (or "up to date")
+uv run python -m travel_guide.ingest.embed # about 15 minutes; check the first line says "database: remote"
+```
+
+`embed` embeds every chunk on your machine, then replaces everything in the database in one transaction and builds the vector index there. It ends with the article and chunk counts, the table size (about 175 MB, of which about 85 MB is the index) and the time taken. A failed run leaves the database as it was; run it again. To reload after a new dump, run the same two commands.
+
+### 3. Check the data
+
+```powershell
+uv run python -m travel_guide.eval.check                        # "loaded: N articles, M chunks", then "all questions check out"
+uv run python -m travel_guide.retrieve "ski resorts near Banff"  # Banff and Alberta chunks with their sources
+```
+
+The counts should match the local database's after the same `embed` (run `eval.check` with `$env:DATABASE_URL = "postgresql://travel@127.0.0.1:5432/travel"` in another window to compare).
+
+### 4. The app's role
+
+The role is created in SQL, not the console: roles made in the console join `neon_superuser`, while a role made in SQL gets only what it is granted. `psql` is Postgres's own command-line client: you type SQL at its prompt and it runs it on the server. You don't need to install it: the local database's Docker container already has it, and `docker exec -it` runs it inside that container, from where it connects out to Neon. Open it, connected to Neon as the owner; it asks for the owner's password (the part between `:` and `@` in the direct URL), so nothing lands in your shell history, and `PSQL_HISTORY=/dev/null` stops `psql` keeping a history of its own:
+
+```powershell
+docker exec -it -e PGSSLMODE=require -e PSQL_HISTORY=/dev/null travel-guide-db psql -h [direct-host] -U [owner-role] -d [database]
+```
+
+`[direct-host]`, `[owner-role]` and `[database]` are the host, user and database name in the direct URL (by default the owner is `neondb_owner` and the database `neondb`). Then, in `psql`:
+
+```sql
+CREATE ROLE travel_app LOGIN;
+GRANT USAGE ON SCHEMA public TO travel_app;
+GRANT SELECT ON articles, chunks, ingest_recipes TO travel_app;
+GRANT SELECT, INSERT, UPDATE ON daily_usage TO travel_app;
+\prompt 'travel_app password: ' pw
+ALTER ROLE travel_app PASSWORD :'pw';
+```
+
+For the password, generate a URL-safe one (it goes into a URL as is) in another window with `py -3 -c "import secrets; print(secrets.token_urlsafe(24))"`, paste it at the `travel_app password:` prompt and keep it in your password manager until the backend is deployed. `ALTER ROLE` then sends it from the `pw` variable, so the password is never part of a typed SQL line. (`psql`'s `\password` command doesn't work on Neon: it sends a hash, and Neon only accepts the password itself, which it checks for strength.) Check the result while still in `psql`:
+
+```sql
+SELECT table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type)
+  FROM information_schema.role_table_grants WHERE grantee = 'travel_app' GROUP BY 1 ORDER BY 1;
+SELECT rolsuper, rolcreaterole, rolcreatedb, pg_has_role('travel_app', 'neon_superuser', 'member')
+  FROM pg_roles WHERE rolname = 'travel_app';
+```
+
+The first shows `articles`, `chunks` and `ingest_recipes` with `SELECT`, and `daily_usage` with `INSERT, SELECT, UPDATE`; the second `f | f | f | f`. `\q` leaves `psql`.
+
+- `embed` empties the tables with `TRUNCATE` rather than dropping them, so reloads keep these grants.
+- A later migration that adds a table the app reads needs its own `GRANT` to `travel_app` on Neon ([developer guide](development.md#adding-a-migration)).
+- The app's URL is Neon's **pooled** URL with two parts swapped: the user name before the `:` becomes `travel_app`, and the password between the `:` and the `@` becomes `travel_app`'s. Keep the host (with `-pooler`), the database and the options after `?` as they are. It goes into AWS SSM when the backend is deployed.
+
+### 5. Clean up
+
+Remove the `DATABASE_URL` line from `backend/.env`, so `embed` can't reload Neon by mistake. Locally everything goes back to the Docker database.
+
+### Limits on the free plan
+
+- **Storage:** 1 GB per project. The guide takes about 185 MB; a reload briefly holds the old and the new copy, about 360 MB. Past the limit, writes (inserts, updates and deletes) fail until space is freed, but nothing is deleted. Neon shows the size under Monitoring.
+- **Index build memory:** `embed` gives the index build 256 MB for its transaction (Neon's default is 64 MB on the smallest compute, and its limit is about 60% of the compute's memory, 1 GB at the smallest size). The index is about 85 MB, so the build fits in memory.
+- **Compute:** 100 compute-hours a month, plenty for a 0.25 CU compute that sleeps when idle. Neon puts the database to sleep after 5 minutes without queries and wakes it on the next one, so the first question after a quiet spell takes a little longer.

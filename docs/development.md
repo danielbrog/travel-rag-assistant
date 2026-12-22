@@ -108,6 +108,7 @@ Migrations are numbered SQL files in `backend/src/travel_guide/db/migrations/`, 
 - Add a new file with the next number, such as `0002_add_something.sql` (four digits, then lowercase letters, digits and underscores).
 - Never edit or delete a file that has been applied anywhere: Neon would keep the old version, and a fresh database would get the new one.
 - Each file runs inside a transaction, so don't put `BEGIN`/`COMMIT` or `CREATE INDEX CONCURRENTLY` in it.
+- A new table the deployed app reads or writes needs a `GRANT` to the `travel_app` role on Neon after it's applied there ([deployment guide](deployment.md#4-the-apps-role)).
 - To start again from an empty local database: `docker compose down -v`, then `up` and `migrate`.
 
 ## Ingest
@@ -211,5 +212,5 @@ Settings come from environment variables, listed in `backend/.env.example`. To c
 - **Database URL:** the default is `postgresql://travel@127.0.0.1:5432/travel`. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and each connection waits about 2 seconds.
 - **Neon:** Neon gives two URLs for the same database.
   - The **direct** URL is for running `migrate` (and later ingest) from your machine: put it in `backend/.env` as `DATABASE_URL`, then remove it when you're done. Ingest's `embed` would load into it while it's there.
-  - The **pooled** URL (its host contains `-pooler`) is for the deployed app, which reads it from AWS SSM.
+  - The **pooled** URL (its host contains `-pooler`), with the app's own `travel_app` role, is for the deployed app, which reads it from AWS SSM. Setting up Neon is in the [deployment guide](deployment.md#8-the-database-neon).
 - **Secrets:** never commit a URL with a password, or any key. The pre-commit hook runs `scripts/scan_secrets.py`, which blocks them; run it by hand with `py -3 -I scripts/scan_secrets.py` (Windows) or `python3 -I scripts/scan_secrets.py`.
