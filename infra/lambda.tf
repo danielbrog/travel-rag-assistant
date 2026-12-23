@@ -39,7 +39,7 @@ locals {
 }
 
 # Created before the function, so Lambda never makes its own that keeps logs forever. Logs hold
-# errors and timings only, never questions (ADR 0009).
+# errors, timings and the zone ID only, never questions (ADR 0009).
 resource "aws_cloudwatch_log_group" "backend" {
   name              = "/aws/lambda/${local.backend_function_name}"
   retention_in_days = 14

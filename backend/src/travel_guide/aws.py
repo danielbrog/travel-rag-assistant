@@ -1,23 +1,30 @@
-"""The two AWS calls the deployed app makes: the Neon URL from SSM, a sign-in token from STS.
+"""The AWS calls the deployed app makes: the Neon URL from SSM, a sign-in token from STS, and the
+zone ID from Lambda's metadata endpoint.
 
 Used only on Lambda (ADR 0006 and 0015 amendments of 2026-12-21); local runs set DATABASE_URL and
-ANTHROPIC_API_KEY instead and never import boto3. The region comes from the caller; this module
-reads no environment. Calls are short and never retried, so a hung AWS call can't eat the
-gateway's 30 seconds; the visitor retries instead. Logs hold AWS error codes and class names,
-never a parameter value or a token (ADR 0009).
+ANTHROPIC_API_KEY instead and never import boto3. The region and endpoint come from the caller;
+this module reads no environment. Calls are short and never retried, so a hung AWS call can't eat
+the gateway's 30 seconds; the visitor retries instead. Logs hold AWS error codes, status codes and
+class names, never a parameter value or a token (ADR 0009).
 """
 
+import http.client
+import json
 import logging
+import re
 import time
 from functools import cache
 from typing import Any
 
 import anthropic
 
-from travel_guide.limits import AWS_CONNECT_S, AWS_READ_S
+from travel_guide.limits import AWS_CONNECT_S, AWS_READ_S, METADATA_TIMEOUT_S
 
 AUDIENCE = "https://api.anthropic.com"
 TOKEN_SECONDS = 300  # STS's default; the SDK exchanges it at once
+# docs.aws.amazon.com/lambda/latest/dg/configuration-metadata-endpoint.html
+METADATA_PATH = "/2026-01-15/metadata/execution-environment"
+_ZONE_ID = re.compile(r"[a-z0-9-]{1,32}")  # such as use2-az1
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +77,41 @@ def read_parameter(name: str, region: str) -> str:
 def forget_parameters() -> None:
     """Drop the kept values, so the next read_parameter asks SSM again (a changed password)."""
     read_parameter.cache_clear()
+
+
+def prepare_sts(region: str) -> None:
+    """Build the STS client (boto3 loads its service description) without calling STS."""
+    _client("sts", region)
+
+
+@cache  # a copy never moves zone; a failure is logged once and not tried again on this copy
+def zone_id(api: str | None, token: str | None) -> str | None:
+    """The Availability Zone ID this copy runs in (such as use2-az1), or None.
+
+    None without a request when the endpoint isn't set (local runs). On any failure, a warning
+    with the status code or exception class only: an http.client message can quote the request.
+    """
+    if not (api and token):
+        return None
+    try:
+        conn = http.client.HTTPConnection(api, timeout=METADATA_TIMEOUT_S)
+        try:
+            conn.request("GET", METADATA_PATH, headers={"Authorization": f"Bearer {token}"})
+            response = conn.getresponse()
+            body = response.read(4096)
+        finally:
+            conn.close()
+        if response.status != 200:
+            logger.warning("zone lookup failed: status %d", response.status)
+            return None
+        zone = json.loads(body).get("AvailabilityZoneID")
+    except Exception as exc:
+        logger.warning("zone lookup failed: %s", type(exc).__name__)
+        return None
+    if not isinstance(zone, str) or not _ZONE_ID.fullmatch(zone):
+        logger.warning("zone lookup failed: unexpected value")
+        return None
+    return zone
 
 
 def identity_token(region: str) -> str:

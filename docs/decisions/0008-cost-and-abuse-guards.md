@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound)
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route)
 
 ## Context
 
@@ -58,3 +58,9 @@ A flood pinned at the throttle for a month is about 2.6 million requests. With l
 | 0.5 s | about $18 |
 
 The cap stops Claude calls, but after the cap is reached each rejected request still connects to Neon until 12d-4 lets each copy remember it. A refund path bypasses that memory too: once the Claude spending limit is reached (about day 18 in a scripted month) or Claude is down, every question fails before Claude answers and gets its cap place back; days 18 to 30 at 1 request a second and 0.5 s each (about 1.1 million requests) cost about $4 if Lambda's free tier is still unused, or about $11 if earlier flooding used it up. Daniel decided the stop command covers that case, with no extra code: `docs/deployment.md` section 11 sets the function's reserved concurrency to 0 (tested when the API is created; an apply lifts it). Whether HTTP APIs bill throttled 429s is unconfirmed, so assume they do: the throttle bounds Lambda and Neon work, not necessarily the API's own bill (a month at 100 requests a second would be about $260). A flood also keeps Neon awake: until 12d-4, every request after the cap still connects, and at 1 request a second the free plan's monthly compute runs out in under about 17 days, taking the app offline for the rest of the month. The stop command covers that, and 12d-4 for the capped requests; the refund path still reaches Neon. The last resort is deleting the API, which a later apply recreates at a new address. The $5 AWS Budgets alert only emails, and can lag hours behind the spending.
+
+## Amendment (2026-12-22): the open warm route
+
+`POST /api/warm` ([0005](0005-serverless-deployment.md)) is open: no access code, no body. The planned keep-warm ping is a direct Lambda invoke and can't send a header, so requiring the code would break it; the planned page warm-up (after a good access code) works either way. It is safe open because it does no paid work: it never calls Claude, never signs in and never connects to Neon, so it can't spend the Claude budget, take cap places or wake the database. On a warm copy it takes a few tens of milliseconds, less than a question, so a flood of it costs less than the 0.1 s row of the table above. The throttle covers it like any other route.
+
+One case costs more: if SSM hangs or fails, each call on Lambda waits up to about 3 s for the read (failures aren't kept, so every call tries again). A flood pinned at 1 request a second during an SSM outage for a whole month would be about $130 of Lambda time; the answer route behaves the same way (its access code is published), so this is the bound for both routes. It needs an SSM outage and a flood at the same time, and Daniel accepted it with no extra code (no remembered failure): the stop command in `docs/deployment.md` section 11 (reserved concurrency 0) is the answer, as for the other floods.

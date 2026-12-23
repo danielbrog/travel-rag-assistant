@@ -450,7 +450,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 - Each command first prints `"StatusCode": 200`: that is Lambda saying it ran the function, not the app's answer. The app's status is `"statusCode"` inside the output file, printed after it.
 - The first prints `"statusCode":200` with `{\"status\":\"ok\"}` in the body. The first call after a deploy is a cold start and takes longer.
 - The second prints `"statusCode":200` with an answer and citations in the body. A 503 or 500 says which part isn't ready (503 `database_unavailable`: SSM or Neon; 503 `upstream_unavailable` or 500 `server_error`: the Claude sign-in or Claude; see the logs).
-- The logs (errors and timings only): `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`. A sign-in refused by AWS shows `sts token failed: AccessDenied`.
+- The logs (errors, timings and the zone ID only): `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`. A sign-in refused by AWS shows `sts token failed: AccessDenied`.
 - If the invoke itself is rejected (the adapter doesn't accept the hand-written request), skip this test: section 11 tests through API Gateway with curl.
 - Delete the files after: `Remove-Item "$env:TEMP\health.json", "$env:TEMP\question.json", "$env:TEMP\health-out.json", "$env:TEMP\answer-out.json"` (the question file holds the access code).
 
@@ -549,3 +549,35 @@ and check health gives 200 again (the first call may be slow).
 
 - The address changes only if the API is replaced (deleted, or a change that recreates it); `terraform output -raw api_url` always gives the current one.
 - The throttle's numbers live in `infra/api.tf`; changing them is a plan and apply.
+
+## 12. The warm route
+
+`POST /api/warm` does a new copy's one-time setup (loading the model, the SSM read, the Claude client) without calling Claude or Neon ([ADR 0005](decisions/0005-serverless-deployment.md)); it needs no access code ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). Events that aren't HTTP requests, such as a direct invoke (and the planned keep-warm ping), reach it through the Lambda Web Adapter. Check both ways once, after the first image with it is deployed (`py -3 -I scripts/deploy_backend.py`, section 9).
+
+### 1. A direct invoke
+
+Write the ping's event to a file (ASCII, no byte-order mark), invoke, and print the output:
+
+```powershell
+'{"source":"keep-warm"}' | Set-Content -Encoding ascii "$env:TEMP\keep-warm.json"
+```
+
+```powershell
+aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:TEMP\keep-warm.json" --region [region] "$env:TEMP\warm-out.json"; Get-Content "$env:TEMP\warm-out.json"
+```
+
+- Passing means the output file holds `{"status":"ok"}` **and** the logs show the three warm lines below. The `"StatusCode": 200` printed first is only Lambda saying it ran the function: it proves nothing about the app, and the adapter doesn't pass the app's status code back for these events.
+- The logs: `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region] | Select-String "warm|zone lookup|ssm read"`. Expect `warm: zone=use2-az…` (the data centre's ID), `warm: load_ms=N` (about 1,000 on a new copy, 0 after) and `warm: embed_ms=N`.
+- `zone=-` doesn't fail the warm-up. With a `zone lookup failed: …` line (a status code or error class), the metadata endpoint didn't answer; that line appears only on a copy's first call, so later calls on the same copy show `zone=-` alone. On the very first call with no failure line, Lambda didn't set the endpoint's variables.
+- `warm failed at <step>: <Class>` names the step that failed: `model`, `database_url` (SSM; an `ssm read failed: <code>` line just before gives AWS's error code) or `claude` (building the client; nothing is sent).
+- Delete the files after: `Remove-Item "$env:TEMP\keep-warm.json", "$env:TEMP\warm-out.json"`.
+
+### 2. Through the API
+
+With `$api` as in section 11:
+
+```powershell
+curl.exe -sS -i -X POST "$api/api/warm"
+```
+
+It answers `200` with `{"status":"ok"}`, and the logs show the warm lines again (`load_ms=0` on the same copy). A `404` means the deployed image is older than the route.

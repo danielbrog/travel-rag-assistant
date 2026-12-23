@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     anthropic_organization_id: str | None = None
     anthropic_service_account_id: str | None = None
     anthropic_workspace_id: str | None = None  # set it: the rule maps to one workspace
+    # Deployed app only, set by Lambda itself: its metadata endpoint's address and this copy's
+    # token, for the zone ID that POST /api/warm logs. Leave them out elsewhere; never log the
+    # token.
+    aws_lambda_metadata_api: str | None = None
+    aws_lambda_metadata_token: SecretStr | None = None
 
     @property
     def claude_federation(self) -> Federation | None:
@@ -120,6 +125,8 @@ class Settings(BaseSettings):
         "anthropic_organization_id",
         "anthropic_service_account_id",
         "anthropic_workspace_id",
+        "aws_lambda_metadata_api",
+        "aws_lambda_metadata_token",
         mode="before",
     )
     @classmethod

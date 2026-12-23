@@ -4,7 +4,7 @@ import time
 
 from fastapi import FastAPI, Request
 
-from travel_guide.api import answer, health
+from travel_guide.api import answer, health, warm
 from travel_guide.api.errors import add_error_handlers
 from travel_guide.config import get_settings
 
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(health.router, prefix="/api")
     app.include_router(answer.router, prefix="/api")
+    app.include_router(warm.router, prefix="/api")
     add_error_handlers(app)
 
     @app.middleware("http")

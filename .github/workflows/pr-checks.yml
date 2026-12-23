@@ -98,13 +98,14 @@ jobs:
         run: docker build --pull --platform linux/amd64 --provenance=false -t travel-guide-backend:ci .
 
       # The settings the image must keep: telemetry off, offline model, the adapter's port and
-      # readiness path, no base-path stripping, and no access log.
+      # readiness and pass-through paths, no base-path stripping, and no access log.
       - name: Check the image settings
         run: |
           env=$(docker inspect travel-guide-backend:ci --format '{{json .Config.Env}}')
           cmd=$(docker inspect travel-guide-backend:ci --format '{{json .Config.Cmd}}')
           for want in ORT_DISABLE_TELEMETRY=1 HF_HUB_OFFLINE=1 FASTEMBED_CACHE_PATH=/opt/models \
-                      AWS_LWA_PORT=8080 AWS_LWA_READINESS_CHECK_PATH=/api/health; do
+                      AWS_LWA_PORT=8080 AWS_LWA_READINESS_CHECK_PATH=/api/health \
+                      AWS_LWA_PASS_THROUGH_PATH=/api/warm; do
             grep -q "\"$want\"" <<< "$env" || { echo "missing $want"; exit 1; }
           done
           ! grep -q AWS_LWA_REMOVE_BASE_PATH <<< "$env" || { echo "AWS_LWA_REMOVE_BASE_PATH set"; exit 1; }
