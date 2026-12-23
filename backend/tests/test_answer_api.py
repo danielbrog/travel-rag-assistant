@@ -1,5 +1,6 @@
 """POST /api/answer with a fake store and a fake Claude: guards, errors, refunds, privacy."""
 
+import json
 import logging
 from contextlib import nullcontext
 from datetime import date
@@ -7,12 +8,13 @@ from types import SimpleNamespace
 
 import psycopg
 import pytest
-from fakes import FakeClaude, hit, reply, status_error
+from fakes import FakeClaude, connection_error, hit, overloaded, reply, status_error
 from fastapi.testclient import TestClient
 
 from travel_guide import answer as a
 from travel_guide import aws, main
 from travel_guide.api import answer as route
+from travel_guide.api import before_app
 from travel_guide.config import Settings, get_settings
 from travel_guide.main import create_app
 from travel_guide.retrieve import RetrievalError
@@ -556,3 +558,177 @@ def test_timings_are_logged_even_when_out_of_time(monkeypatch, caplog):
         assert ask(client).status_code == 503
     assert "timings: setup_ms=" in caplog.text
     assert "timings: retrieve_ms=" in caplog.text  # logged before the budget check
+
+
+# The time-related log lines (slice 12d): out of time, Claude's timeout, the cause, before_app.
+def test_out_of_time_logs_its_own_line_without_a_timeout_or_cause(monkeypatch, caplog):
+    monkeypatch.setattr(main, "time", SimpleNamespace(perf_counter=lambda: 100.0))
+    monkeypatch.setattr(route, "time", SimpleNamespace(perf_counter=lambda: 107.0))
+    monkeypatch.setattr(a, "claude_timeout", lambda elapsed, federated: None)
+    client, store, claude = make_client()
+    with caplog.at_level(logging.INFO):
+        response = ask(client)
+    assert (response.status_code, store.refunded, len(claude.calls)) == (503, 1, 0)
+    assert "out of time: elapsed_ms=7000" in caplog.messages
+    assert "/api/answer upstream_unavailable: ClaudeUnavailable" in caplog.messages
+    assert not [m for m in caplog.messages if "claude_timeout_ms" in m or " from " in m]
+
+
+def test_a_cut_off_claude_logs_its_timeout_and_the_cause(monkeypatch, caplog):
+    monkeypatch.setattr(a, "claude_timeout", lambda elapsed, federated: 7.5)
+    client, store, _ = make_client(claude=FakeClaude(connection_error()))
+    with caplog.at_level(logging.INFO):
+        assert ask(client).status_code == 503
+    assert store.refunded == 1
+    assert "timings: claude_timeout_ms=7500" in caplog.messages
+    assert "/api/answer upstream_unavailable: ClaudeUnavailable from APITimeoutError" in (
+        caplog.messages
+    )
+    assert not [m for m in caplog.messages if m.startswith("out of time")]
+
+
+def test_a_claude_outage_logs_its_status_cause_not_out_of_time(caplog):
+    client, _, _ = make_client(claude=FakeClaude(overloaded()))
+    with caplog.at_level(logging.INFO):
+        assert ask(client).status_code == 503
+    assert "/api/answer upstream_unavailable: ClaudeUnavailable from OverloadedError" in (
+        caplog.messages
+    )
+    assert not [m for m in caplog.messages if m.startswith("out of time")]
+
+
+NOW_MS = 1_766_448_000_000  # a fixed "now" for before_app's wall clock
+PRIVATE = {  # stand-ins for what the request context holds; none may reach the logs
+    "accountId": "account-sentinel",
+    "domainName": "domain-sentinel.invalid",
+    "requestId": "request-sentinel",
+    "http": {"sourceIp": "203.0.113.77", "userAgent": "agent-sentinel"},
+}
+
+
+@pytest.fixture
+def frozen(monkeypatch):
+    monkeypatch.setattr(before_app, "time", SimpleNamespace(time_ns=lambda: NOW_MS * 1_000_000))
+
+
+def context(time_epoch) -> str:
+    return json.dumps({**PRIVATE, "timeEpoch": time_epoch})
+
+
+def ask_with(header: str | None, code=CODE, path="/api/answer"):
+    client, _, _ = make_client()
+    headers = {} if code is None else {"X-Access-Code": code}
+    if header is not None:
+        headers[before_app.HEADER] = header
+    return client.post(path, json={"question": SECRET_QUESTION}, headers=headers)
+
+
+def before_app_lines(caplog) -> list[str]:
+    return [m for m in caplog.messages if "before_app_ms" in m]
+
+
+def test_before_app_logs_only_the_gap_and_nothing_else_from_the_header(frozen, caplog):
+    with caplog.at_level(logging.INFO):
+        assert ask_with(context(NOW_MS - 5432)).status_code == 200
+    assert before_app_lines(caplog) == ["timings: before_app_ms=5432"]
+    for value in ("account-sentinel", "domain-sentinel", "request-sentinel", "203.0.113.77"):
+        assert value not in caplog.text
+    assert "agent-sentinel" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("gap", "shown"),
+    [
+        (-5000, "-5000"),
+        (-1, "-1"),
+        (0, "0"),
+        (30001, "30001"),
+        (900000, "900000"),
+        (-5001, "-"),
+        (900001, "-"),
+    ],
+)
+def test_before_app_window(frozen, caplog, gap, shown):
+    with caplog.at_level(logging.INFO):
+        ask_with(context(NOW_MS - gap))
+    assert before_app_lines(caplog) == [f"timings: before_app_ms={shown}"]
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "x",
+        "[1, 2]",
+        '"text"',
+        "{}",
+        context(str(NOW_MS)),
+        context(True),
+        context(float(NOW_MS)),
+        context(None),
+        '{"timeEpoch": ' + "9" * 5000 + "}",
+        "[" * 100_000 + "]" * 100_000,
+    ],
+    ids=[
+        "not-json",
+        "list",
+        "string",
+        "empty",
+        "str",
+        "bool",
+        "float",
+        "null-field",
+        "huge",
+        "deep",
+    ],
+)
+def test_a_header_without_a_usable_time_logs_a_dash_and_none_of_its_text(frozen, caplog, header):
+    with caplog.at_level(logging.INFO):
+        response = ask_with(header)
+    assert response.status_code == 200
+    assert before_app_lines(caplog) == ["timings: before_app_ms=-"]
+    assert "sentinel" not in caplog.text and "9999999999" not in caplog.text
+
+
+@pytest.mark.parametrize("header", [None, "null"])
+def test_no_header_or_a_null_one_logs_nothing(frozen, caplog, header):
+    with caplog.at_level(logging.INFO):
+        assert ask_with(header).status_code == 200
+    assert before_app_lines(caplog) == []
+
+
+def test_health_with_the_header_logs_nothing(frozen, caplog):
+    client, _, _ = make_client()
+    with caplog.at_level(logging.INFO):
+        client.get("/api/health", headers={before_app.HEADER: context(NOW_MS)})
+    assert before_app_lines(caplog) == []
+
+
+def test_a_wrong_code_still_logs_the_gap(frozen, caplog):
+    with caplog.at_level(logging.INFO):
+        assert ask_with(context(NOW_MS - 40), code="wrong").status_code == 401
+    assert before_app_lines(caplog) == ["timings: before_app_ms=40"]
+
+
+def test_before_app_never_fails_a_request(monkeypatch, caplog):
+    def broken():
+        raise RuntimeError("clock-sentinel")
+
+    monkeypatch.setattr(before_app, "time", SimpleNamespace(time_ns=broken))
+    with caplog.at_level(logging.INFO):
+        assert ask_with(context(NOW_MS)).status_code == 200
+    assert "clock-sentinel" not in caplog.text
+
+
+def test_a_failing_log_call_never_fails_a_request(frozen, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("log-sentinel")
+
+    monkeypatch.setattr(before_app, "logger", SimpleNamespace(info=broken))
+    assert ask_with(context(NOW_MS)).status_code == 200
+
+
+def test_a_get_on_the_answer_path_logs_nothing(frozen, caplog):
+    client, _, _ = make_client()
+    with caplog.at_level(logging.INFO):
+        client.get("/api/answer", headers={before_app.HEADER: context(NOW_MS)})
+    assert before_app_lines(caplog) == []

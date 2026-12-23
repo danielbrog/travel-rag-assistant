@@ -218,7 +218,11 @@ def answer(
         searched = time.perf_counter()
         timeout = a.claude_timeout(searched - start, settings.claude_federation is not None)
         if timeout is None:  # too late to finish before the gateway's 30 s: refund instead
+            # Its own line, so refusals for lack of time count apart from Claude outages.
+            logger.warning("out of time: elapsed_ms=%d", (searched - start) * 1000)
             raise a.ClaudeUnavailable("out of time")
+        # Before the call, so a request killed mid-call still shows how long Claude had.
+        logger.info("timings: claude_timeout_ms=%d", timeout * 1000)
         history = [(x.question, x.answer) for x in body.history]
         message = a.ask_claude(
             claude,

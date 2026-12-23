@@ -52,7 +52,9 @@ async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
 async def _known(request: Request, exc: Exception) -> JSONResponse:
     kind = next(k for k in type(exc).__mro__ if k in KNOWN)
     status, code, message = KNOWN[kind]
-    logger.warning("%s %s: %s", request.url.path, code, type(exc).__name__)
+    # The cause's class too (a timeout reads apart from an overload); class names only.
+    cause = f" from {type(exc.__cause__).__name__}" if exc.__cause__ is not None else ""
+    logger.warning("%s %s: %s%s", request.url.path, code, type(exc).__name__, cause)
     return error_response(status, code, message)
 
 

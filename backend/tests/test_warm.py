@@ -1,6 +1,8 @@
 """POST /api/warm with a fake embedder and stubbed AWS clients: no model, no AWS, no Claude."""
 
+import json
 import logging
+from types import SimpleNamespace
 
 import anthropic.resources.messages
 import pytest
@@ -8,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from travel_guide import answer as a
 from travel_guide import aws
+from travel_guide.api import before_app
 from travel_guide.api import warm as route
 from travel_guide.config import Settings, get_settings
 from travel_guide.main import create_app
@@ -202,3 +205,14 @@ def test_deployed_warm_without_a_region_fails_at_the_database_url(caplog):
     with caplog.at_level(logging.WARNING):
         assert make_client(**settings).post("/api/warm").status_code == 503
     assert "warm failed at database_url: ApiError" in caplog.text
+
+
+def test_warm_through_the_gateway_logs_the_time_before_the_app_first(monkeypatch, caplog):
+    now_ms = 1_766_448_000_000
+    monkeypatch.setattr(before_app, "time", SimpleNamespace(time_ns=lambda: now_ms * 1_000_000))
+    header = json.dumps({"timeEpoch": now_ms - 812, "http": {"sourceIp": "203.0.113.9"}})
+    with caplog.at_level(logging.INFO):
+        response = make_client().post("/api/warm", headers={before_app.HEADER: header})
+    assert response.status_code == 200
+    assert warm_lines(caplog)[:2] == ["warm: before_app_ms=812", "warm: zone=-"]
+    assert "203.0.113.9" not in caplog.text
