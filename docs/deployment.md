@@ -126,13 +126,13 @@ The Content-Security-Policy came after the first deploy, and a build made before
 3. In the browser's developer tools, the Console shows no "Refused to…" messages (the CSP blocking something).
 4. `curl.exe -I [site-url]/[main-file].js` (the `main-….js` name from the build folder) shows `content-type: text/javascript` and the one-year `cache-control`.
 5. `curl.exe -I [site-url]/nothing-here` answers 403 (the bucket policy doesn't allow listing, so S3 says 403 rather than 404).
-6. Asking a question shows "The guide isn't available right now": expected, since the API arrives with the backend infrastructure. Don't publish the URL until then.
+6. Asking a question needs the backend (sections 9 to 11) and the API route (section 14). Until those exist it shows "The guide isn't available right now".
 
 A blank page usually means a file has the wrong content type: check the Network tab, then run the script again (it overwrites every file).
 
 ### Stop it
 
-The daily question cap protects Claude, not the static page; the $5 budget alert is only the warning for a flood of requests (it emails; it doesn't stop anything) (CloudFront's free tier covers 1 TB and 10 million requests a month). To stop the site's traffic, set `enabled = false` on `aws_cloudfront_distribution.site` in `infra/cdn.tf` and apply, or disable the distribution in the CloudFront console. Set it back the same way. That doesn't stop the backend, which has its own public address: stop it as in [section 11, "Stop it"](#stop-it-1) (the costly part of a flood: Lambda and Neon work, and Claude).
+The daily question cap protects Claude, not the static page; the $5 budget alert is only the warning for a flood of requests (it emails; it doesn't stop anything) (CloudFront's free tier covers 1 TB and 10 million requests a month). To stop the site's traffic, set `enabled = false` on `aws_cloudfront_distribution.site` in `infra/cdn.tf` and apply, or disable the distribution in the CloudFront console. Set it back the same way. That also stops the site's `/api/*` (section 14), but it doesn't stop the backend, which has its own public address: stop it as in [section 11, "Stop it"](#stop-it-1) (the costly part of a flood: Lambda and Neon work, and Claude).
 
 Changing `bucket_prefix` in `infra/site.tf` replaces the bucket and deletes the site's files; upload again afterwards.
 
@@ -201,7 +201,7 @@ If this apply fails, the distribution keeps its old settings and running it agai
 3. `curl.exe -I http://[site-domain]` answers 301 to the `https://` address.
 4. `curl.exe -I https://` plus `distribution_domain_name` still answers 200: it's the same distribution.
 
-Questions still fail until the backend arrives (slice 12): don't publish the address yet.
+Questions work once the backend and the API route are in place (sections 9 to 11 and 14).
 
 ### Renewal and undo
 
@@ -471,7 +471,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 
 ## 11. The API address
 
-Terraform creates an API Gateway HTTP API in front of the Lambda: the backend's public address (`infra/api.tf`, [ADR 0005](decisions/0005-serverless-deployment.md)). It passes every request to the function unchanged and throttles all visitors together to **1 request a second, with bursts of up to 5**; the rest get a 429 ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). The access code and the daily cap still apply. The address is the `api_url` output, marked sensitive so it isn't printed after every apply; a later slice puts it behind the site's CloudFront at `/api/*`. At this traffic it costs nothing (about $1 per million requests).
+Terraform creates an API Gateway HTTP API in front of the Lambda: the backend's public address (`infra/api.tf`, [ADR 0005](decisions/0005-serverless-deployment.md)). It passes every request to the function unchanged and throttles all visitors together to **1 request a second, with bursts of up to 5**; the rest get a 429 ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). The access code and the daily cap still apply. The address is the `api_url` output, marked sensitive so it isn't printed after every apply. Section 14 puts it behind the site's CloudFront at `/api/*`; this direct address stays reachable too, with the same guards. At this traffic it costs nothing (about $1 per million requests).
 
 ### Before you start
 
@@ -482,7 +482,7 @@ Terraform creates an API Gateway HTTP API in front of the Lambda: the backend's 
 
 `terraform plan` should show **5 to add, 0 to change, 0 to destroy**: `aws_apigatewayv2_api.backend`, `aws_apigatewayv2_integration.backend`, `aws_apigatewayv2_route.backend`, `aws_apigatewayv2_stage.default` and `aws_lambda_permission.api`, plus `+ api_url = (sensitive value)` under the outputs. Anything else: stop. Then `terraform apply`, and `terraform plan` once more: **No changes**. Don't paste plan or apply output from now on: the `[id=...]` on the API's lines is most of its address.
 
-Put the address in a variable for the next steps, without printing it (don't paste it anywhere; it's the backend's address until CloudFront fronts it):
+Put the address in a variable for the next steps, without printing it (don't paste it anywhere: it's the backend's direct address):
 
 ```powershell
 $api = terraform output -raw api_url
@@ -550,12 +550,13 @@ and check health gives 200 again (the first call may be slow).
 
 - A `terraform apply` while it is stopped lifts the stop (`plan` shows the function's reserved concurrency changing back). Don't apply until you mean to restart it.
 - While it is stopped, the keep-warm pings (section 13) are dropped, not queued or retried; they resume by themselves when you undo it.
-- It doesn't stop API Gateway counting, and maybe billing, the requests themselves (about $1 per million; ADR 0008). If a flood keeps going for days, the last resort is deleting the API: `aws apigatewayv2 delete-api --api-id $apiId --region [region]`. `terraform apply` creates it again, at a new address.
+- It doesn't stop API Gateway counting, and maybe billing, the requests themselves (about $1 per million; ADR 0008). If a flood keeps going for days, the last resort is deleting the API: `aws apigatewayv2 delete-api --api-id $apiId --region [region]`. `terraform apply` creates it again, at a new address, and points the site's `/api/*` at it; until that apply, questions through the site fail.
+- It doesn't stop requests reaching the site's `/api/*` (section 14); to stop those too, disable the distribution (section 6, "Stop it"), which takes the site down.
 - The $5 AWS Budgets alert only emails, and can lag hours behind the spending.
 
 ### From now on
 
-- The address changes only if the API is replaced (deleted, or a change that recreates it); `terraform output -raw api_url` always gives the current one.
+- The address changes only if the API is replaced (deleted, or a change that recreates it); `terraform output -raw api_url` always gives the current one, and the same apply re-points the site's `/api/*`.
 - The throttle's numbers live in `infra/api.tf`; changing them is a plan and apply.
 
 ## 12. The warm route
@@ -649,27 +650,68 @@ $end = [DateTime]::UtcNow; $start = $end.AddMinutes(-30)
 
 Lambda's `START`, `END` and `REPORT` lines don't name the route. One copy handles one request at a time, so everything between a `START` and its `REPORT` in the same log stream (the name before each line in `aws logs tail`) belongs to one request: `timings:` or `answer:` lines mean a question; `warm:` lines without `before_app_ms` mean a ping. An `INIT_REPORT` (a new copy failing to start) comes before the `START`, so read the stream around it.
 
-### 5. A week against the success target
-
-The success target for the cold-start work (target B) is read from the logs over 7 days. Until the site routes `/api/*`, only you ask questions, so collect it on purpose:
-
-- **On at least 5 different days within 7**, after at least 1 hour with no question (pings don't count), ask one question. Each spends one of the day's questions. From the repository root, set the address with `$api = terraform -chdir=infra output -raw api_url`, then write `question.json` and read `$code` as in section 11 step 2 (step 3 deletes both), and run only its right-code curl.
-- **After each**:
-
-  ```powershell
-  aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region] | Select-String "timings:|answer:|out of time|/api/answer |sts token failed|REPORT"
-  ```
-
-  The question's `REPORT` is the first after its `answer:` line in the same stream. Its answer time is `before_app_ms` (from `timings:`) plus `search_ms` and `claude_ms` (from `answer:`). Pass: under 8 s on a warm copy; under 15 s if its `REPORT` shows `Init Duration` (or an `INIT_REPORT` came first); never over 30 s. If no question started a copy, that case is "not measured".
-- **At the end of the week** (logs are kept 14 days):
-
-  ```powershell
-  aws logs tail /aws/lambda/travel-guide-backend --since 7d --region [region] | Select-String "/api/answer |out of time|sts token failed|warm failed|Status:" -Context 8,0
-  ```
-
-  `-Context 8,0` shows the 8 lines before each match; keep only those from the same log stream (the name before each line). Pass: no `/api/answer` error line and no `REPORT` with a `Status:` **for a question** (step 4 tells them apart). A failed ping (a `warm failed` line, or a `Status:` on a ping) doesn't fail the week, but count the failed pings and their causes next to the result: pings that keep timing out mean slow loads are still happening.
-- **Claude outages count apart**, not as a fail: an error whose cause is `OverloadedError`, `RateLimitError`, `BadRequestError`, `InternalServerError`, `ServiceUnavailableError`, `GatewayTimeoutError` or `APIConnectionError`, with no `out of time` line. Except: an `APIConnectionError` counts as ours (it fails the week) when an `sts token failed` line comes with it, or when it hit a first question after idle and asking again worked. A Claude timeout (`APITimeoutError`) is not in the list: it fails the week, as the timeout is ours, set to fit the 30 s limit.
-
 ### Turn it off
 
 Set `keep_warm_enabled = false` in `terraform.tfvars`; `plan` shows **1 to change** (the schedule's state), then apply. Set it back to turn it on. This pauses the ping; it isn't a way to stop the backend (section 11, "Stop it").
+
+## 14. The API through the site
+
+CloudFront sends `/api/*` on the site's own address to the API (section 11), path unchanged and never cached, so the page and its questions share one address and need no CORS (`infra/cdn.tf`, [ADR 0005](decisions/0005-serverless-deployment.md)). It forwards only `Content-Type` and `X-Access-Code`, no cookies and no query strings, and waits 35 s for an answer, so API Gateway's own 30 s limit always answers first. The direct API address keeps working, with the same access code, throttle and cap. It costs about $0 at this traffic.
+
+### 1. Create it
+
+- The function isn't stopped on purpose: an apply lifts a stop (section 11).
+- The live page is a build of current `main`; if not, run `py -3 -I scripts/deploy_site.py` first (section 6).
+
+From `infra/`, `terraform plan` should show **1 to add, 2 to change, 0 to destroy**:
+
+- add `aws_cloudfront_origin_request_policy.api`
+- change `aws_cloudfront_distribution.site` in place: one more `origin` (`api`) and one `ordered_cache_behavior` (`/api/*`)
+- change `aws_s3_bucket_policy.site` in place, its `policy` shown as known after apply (it reads the distribution's ARN; it comes out the same)
+
+Any `-/+` or anything else: stop and ask. Don't paste the output: the new origin's domain is the API's address. Then `terraform apply` (5 to 15 minutes while CloudFront deploys; the site stays up), and `terraform plan` again: **No changes**.
+
+### 2. Check it
+
+From the repository root, write `question.json` and read `$code` as in section 11 step 2, then:
+
+```powershell
+$site = terraform -chdir=infra output -raw site_url
+```
+
+One at a time:
+
+```powershell
+curl.exe -s -i "$site/api/health"
+curl.exe -s -i -X POST -H "content-length: 0" "$site/api/warm"
+curl.exe -s -i "$site/api/nothing-here" "$site/api/nothing-here"
+curl.exe -s -i -X POST "$site/api/answer" -H "content-type: application/json" -H "x-access-code: wrong" --data-binary "@$env:TEMP\question.json"
+curl.exe -s -i -X POST "$site/api/answer" -H "content-type: application/json" -H "x-access-code: $code" --data-binary "@$env:TEMP\question.json"
+curl.exe -s -i "http://[site-domain]/api/health"
+```
+
+- Health: `200` and `{"status":"ok"}`, with `x-cache: Miss from cloudfront`, `strict-transport-security` and `content-security-policy`.
+- Warm: `200`; run it twice. The logs (section 12) show a new set of warm lines each time, with `warm: before_app_ms=N`.
+- `nothing-here`, twice in one command (the same connection, so the same edge): both the app's `404`, with different `apigw-requestid` values, so CloudFront didn't hold the error. The same id twice: tell Claude, so ADR 0005 can say GET errors may be held a few seconds (the page only POSTs, so visitors aren't affected).
+- Wrong code: `401` with `"code":"access_denied"` as JSON, not an HTML page.
+- The right code: `200` with an answer and citations. It spends one of the day's questions.
+- `http://`: `403`. The API path never redirects, so a code is never sent in clear.
+
+In a browser, on a computer and on a phone: open the site, enter the code printed in the README (so you know it matches `terraform.tfvars`), ask a question and then a follow-up, and try a wrong code once. The developer tools' Console shows no "Refused to…" messages. That's two more of the day's questions.
+
+### 3. Check the throttle through the site
+
+After a pause of 10 s, 40 health calls at once:
+
+```powershell
+curl.exe -s -Z --parallel-max 40 -o "$env:TEMP\burst-#1.txt" -w "%{http_code}`n" "$site/api/health?n=[1-40]" | Group-Object | Select-Object Name, Count
+Remove-Item "$env:TEMP\burst-*.txt", "$env:TEMP\question.json"; Remove-Variable code
+```
+
+Expect mostly `429` (API Gateway's `{"message":"Too Many Requests"}`) and a few `200`. CloudFront spreads the calls over its own connections, so the split can differ from section 11's. If it's mostly or all `200`, set `$api = terraform -chdir=infra output -raw api_url` and run section 11 step 3's direct burst before stopping anything: 429s there mean the throttle works.
+
+Finally, `$site` still loads the page and `$site/nothing-here` still answers 403.
+
+### Undo
+
+Delete the `api` origin, the `/api/*` behaviour and `aws_cloudfront_origin_request_policy.api` from `infra/cdn.tf`, and apply. Nothing holds data.

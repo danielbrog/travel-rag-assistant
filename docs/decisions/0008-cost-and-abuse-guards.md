@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route); 2026-12-23 (the keep-warm ping; cap memory)
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route); 2026-12-23 (the keep-warm ping; cap memory; CloudFront in front of the API)
 
 ## Context
 
@@ -83,3 +83,7 @@ Two consequences Daniel accepted (2026-12-23):
 
 - **A refunded place after a copy remembers.** A full count includes questions still in flight; if one of them then fails and refunds, the database has a free place, but a copy that already remembered keeps refusing until midnight UTC. Copies that haven't remembered can still take it. At most the places in flight at that moment are lost, at the end of a day, and Lambda runs at most 10 copies at once on this account.
 - **A hand edit to `daily_usage`** (resetting or lowering the count) isn't seen by a copy that remembers. Replace the copies (any change to the function's settings, then `terraform apply`, or a deploy) or wait for midnight UTC. Locally, restart the API.
+
+## Amendment (2026-12-23): CloudFront in front of the API
+
+Slice 12e routes the site's `/api/*` through CloudFront to the API ([0005](0005-serverless-deployment.md)). The guards are unchanged: the access code, the throttle and the daily cap apply to every request, whichever address it came through. The direct API address stays reachable with the same guards, so going around CloudFront skips none of them.

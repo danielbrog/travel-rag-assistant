@@ -1,12 +1,12 @@
 # The backend's public address: an API Gateway HTTP API that hands every request to the Lambda
-# (lambda.tf). One catch-all route; the app's /api/* paths are routed by FastAPI. CloudFront's
-# /api/* will point here later; until then the address is the api_url output (sensitive), and
-# the access code, this throttle and the daily cap guard it (ADR 0008). Checks and the stop:
-# docs/deployment.md section 11.
+# (lambda.tf). One catch-all route; the app's /api/* paths are routed by FastAPI. The site's
+# CloudFront sends /api/* here (cdn.tf); the direct address, the api_url output (sensitive),
+# keeps working too, and the access code, this throttle and the daily cap guard both (ADR 0008).
+# Checks and the stop: docs/deployment.md sections 11 and 14.
 resource "aws_apigatewayv2_api" "backend" {
   name          = "travel-guide-backend"
   protocol_type = "HTTP"
-  # No CORS: the browser will reach it through the site's own CloudFront address (one origin).
+  # No CORS: the browser reaches it through the site's own CloudFront address (one origin).
 }
 
 # Passes the request through unchanged (payload format 2.0, what the Lambda Web Adapter reads)

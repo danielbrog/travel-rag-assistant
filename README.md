@@ -2,7 +2,7 @@
 
 Ask where to go in Canada: a travel assistant that recommends destinations and answers trip questions with cited sources, built with retrieval-augmented generation (RAG).
 
-> Work in progress. The app isn't live yet; this repo is being built in small, reviewed pull requests.
+> Try it at [travel.danielbrog.ca](https://travel.danielbrog.ca) with the access code `poutine-and-beavertails`. Still a work in progress, built in small, reviewed pull requests.
 
 ## Why I built this
 
@@ -21,10 +21,10 @@ When asking questions, a broad question will get a few suggestions and an offer 
 
 ## How it works
 
-1. **Ingest:** the English Wikivoyage dump is filtered to Canadian articles and split into small chunks: article sections, plus one chunk per listing (a restaurant, a hike, a hotel). Each chunk keeps metadata such as province, region, activity and season.
-2. **Search:** a question is turned into an embedding and matched against the chunks in PostgreSQL with pgvector, optionally filtered by province, activity or season.
+1. **Ingest:** the English Wikivoyage dump is filtered to Canadian articles and split into small chunks: article sections, plus one chunk per listing (a restaurant, a hike, a hotel). Each chunk keeps metadata such as province and region (activity and season tags are coming).
+2. **Search:** a question is turned into an embedding and matched against the chunks in PostgreSQL with pgvector, optionally filtered by province or region.
 3. **Answer:** Claude writes the answer using only the retrieved chunks and cites them.
-4. **Climate:** for weather questions, Claude can call a tool that looks up monthly climate normals from Environment and Climate Change Canada.
+4. **Climate (coming):** for weather questions, Claude can call a tool that looks up monthly climate normals from Environment and Climate Change Canada.
 
 ## Stack
 

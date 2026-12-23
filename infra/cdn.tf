@@ -15,6 +15,40 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
+# AWS's managed policy for the API: every TTL is 0, so nothing is cached, no requests are
+# collapsed into one, and error statuses aren't cached either (AWS: "If you're using the
+# CachingDisabled managed cache policy, CloudFront won't cache these status codes").
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+# What CloudFront passes on to the API: only what the app reads. Not the managed
+# AllViewerExceptHostHeader, which forwards every header, cookie and query string (so parent-
+# domain cookies and a forged x-amzn-request-context would reach the Lambda). Host isn't listed,
+# so CloudFront sends the API's own domain, which API Gateway needs. The body and Content-Length
+# are always forwarded.
+resource "aws_cloudfront_origin_request_policy" "api" {
+  name    = "travel-guide-api"
+  comment = "Brog's Travel Guide API: Content-Type and X-Access-Code only"
+
+  headers_config {
+    header_behavior = "whitelist"
+    headers {
+      items = ["Content-Type", "X-Access-Code"]
+    }
+  }
+
+  cookies_config {
+    cookie_behavior = "none"
+  }
+
+  # No route reads a query string today. A future query parameter must be added here, or
+  # CloudFront silently drops it.
+  query_strings_config {
+    query_string_behavior = "none"
+  }
+}
+
 # Security headers on every response. override = true makes this policy the source of truth.
 resource "aws_cloudfront_response_headers_policy" "security" {
   name = "travel-guide-security-headers"
@@ -78,8 +112,40 @@ resource "aws_cloudfront_distribution" "site" {
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
   }
 
-  # Slice 12 adds the API origin and an /api/* behaviour; no custom_error_response, so the
-  # API's own 401/403/404/429 reach the page unchanged.
+  # The backend's HTTP API (api.tf). Its $default stage serves at the root, so no origin_path:
+  # /api/answer here is /api/answer there. Referenced, so a recreated API is re-pointed by the
+  # next apply.
+  origin {
+    origin_id   = "api"
+    domain_name = replace(aws_apigatewayv2_api.backend.api_endpoint, "https://", "")
+
+    custom_origin_config {
+      http_port              = 80 # required, unused: https-only below
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      # Above API Gateway's 30 s so the gateway's own error answers first, not a CloudFront
+      # 504 page. The other time limits: backend/src/travel_guide/limits.py.
+      origin_read_timeout = 35
+    }
+  }
+
+  # /api/* goes to the backend, path unchanged and uncached. No custom_error_response (here or
+  # for the site), so the API's own 401/403/404/429 reach the page unchanged.
+  ordered_cache_behavior {
+    path_pattern     = "/api/*"
+    target_origin_id = "api"
+    # CloudFront offers three fixed sets; this is the one with POST. FastAPI answers 405 to the
+    # methods it doesn't route.
+    allowed_methods = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods  = ["GET", "HEAD"] # required; CachingDisabled caches nothing
+    # Not redirect-to-https: a redirected POST loses its body after sending the code in clear.
+    viewer_protocol_policy     = "https-only"
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.api.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+  }
+
   default_cache_behavior {
     target_origin_id           = "site"
     viewer_protocol_policy     = "redirect-to-https"
