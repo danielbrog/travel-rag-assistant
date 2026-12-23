@@ -321,6 +321,7 @@ py -3 -I scripts/deploy_backend.py             # builds, pushes and updates the 
   - Warm answering with an error (such as 503 `not_ready`) also exits 1; `not_ready` can be a setting (SSM parameter, Claude ids), which a rollback doesn't fix. A 404 means the commit has no `/api/warm`.
   - Warm getting no reply from the app in time (a timeout or a gateway error) only warns and exits 0, with no "Done": the first load may be slow. Check the logs and try the curl line it prints; a crash every time shows the same way, so look for `Runtime exited` or memory near the limit.
   - The checks prove the app starts and one copy is warm, not that Neon or Claude answer, nor that the next copy is warm.
+- If the keep-warm ping is on, check it at least 15 minutes after the deploy (section 13 step 3): that log check is the only way a broken ping shows.
 - The ECR login lasts while the script runs. It is saved in a throwaway Docker settings folder that the script deletes at the end, not in your own settings: Docker Desktop keeps logins in Windows Credential Manager, which refuses ECR's long password (`error storing credentials`). If the script is killed (for example the window is closed), delete any `deploy-backend-docker-*` folder in `%TEMP%`: it holds the login, valid for 12 hours. Output is masked; don't paste raw `aws` or `docker` output anywhere, as it holds the account id.
 - Optional, the scan of an image's OS packages: `aws ecr describe-image-scan-findings --repository-name travel-guide-backend --image-id imageTag=[tag] --region [region] --query "imageScanFindings.findingSeverityCounts"`.
 
@@ -464,7 +465,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 - `scripts/deploy_backend.py` now also points the function at each image it pushes and waits for the update, and after section 11 checks `/api/health`, then warms with `/api/warm` (section 9).
 - A changed setting (`terraform.tfvars`) needs `terraform apply`, which keeps the running code.
 - `backend_image_tag` is only used when the function is created. Before anything recreates it (a `-replace`, or a destroy and apply), set it to the newest pushed tag (section 9): ECR keeps only 3, and an old tag may be gone or deploy old code.
-- A function idle for weeks goes **Inactive**: the first request after that fails while Lambda fetches the image again; a retry a little later works.
+- A function idle for weeks goes **Inactive**: the first request after that fails while Lambda fetches the image again; a retry a little later works. The keep-warm ping (section 13) prevents this while it is on and the function isn't stopped.
 - Don't paste the output of `aws lambda get-function-configuration` without a `--query`: it lists the environment, the access code and ids among it.
 
 ## 11. The API address
@@ -547,6 +548,7 @@ aws lambda delete-function-concurrency --function-name travel-guide-backend --re
 and check health gives 200 again (the first call may be slow).
 
 - A `terraform apply` while it is stopped lifts the stop (`plan` shows the function's reserved concurrency changing back). Don't apply until you mean to restart it.
+- While it is stopped, the keep-warm pings (section 13) are dropped, not queued or retried; they resume by themselves when you undo it.
 - It doesn't stop API Gateway counting, and maybe billing, the requests themselves (about $1 per million; ADR 0008). If a flood keeps going for days, the last resort is deleting the API: `aws apigatewayv2 delete-api --api-id $apiId --region [region]`. `terraform apply` creates it again, at a new address.
 - The $5 AWS Budgets alert only emails, and can lag hours behind the spending.
 
@@ -557,7 +559,7 @@ and check health gives 200 again (the first call may be slow).
 
 ## 12. The warm route
 
-`POST /api/warm` does a new copy's one-time setup (loading the model, the SSM read, the Claude client) without calling Claude or Neon ([ADR 0005](decisions/0005-serverless-deployment.md)); it needs no access code ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). Events that aren't HTTP requests, such as a direct invoke (and the planned keep-warm ping), reach it through the Lambda Web Adapter. Check both ways once, after the first image with it is deployed (`py -3 -I scripts/deploy_backend.py`, section 9).
+`POST /api/warm` does a new copy's one-time setup (loading the model, the SSM read, the Claude client) without calling Claude or Neon ([ADR 0005](decisions/0005-serverless-deployment.md)); it needs no access code ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). Events that aren't HTTP requests, such as a direct invoke or the keep-warm ping (section 13), reach it through the Lambda Web Adapter. Check both ways once, after the first image with it is deployed (`py -3 -I scripts/deploy_backend.py`, section 9).
 
 ### 1. A direct invoke
 
@@ -576,11 +578,16 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 - `zone=-` doesn't fail the warm-up. With a `zone lookup failed: …` line (a status code or error class), the metadata endpoint didn't answer; that line appears only on a copy's first call, so later calls on the same copy show `zone=-` alone. On the very first call with no failure line, Lambda didn't set the endpoint's variables.
 - `warm failed at <step>: <Class>` names the step that failed: `model`, `database_url` (SSM; an `ssm read failed: <code>` line just before gives AWS's error code) or `claude` (building the client; nothing is sent).
 - A direct invoke shows no `before_app_ms` line: it doesn't come through the gateway.
+- Once the keep-warm ping is on (section 13), the logs also hold its warm lines every 5 minutes; yours is the set just after your invoke.
 - Delete the files after: `Remove-Item "$env:TEMP\keep-warm.json", "$env:TEMP\warm-out.json"`.
 
 ### 2. Through the API
 
-With `$api` as in section 11:
+From the repository root:
+
+```powershell
+$api = terraform -chdir=infra output -raw api_url
+```
 
 ```powershell
 curl.exe -sS -i -X POST "$api/api/warm"
@@ -595,3 +602,73 @@ curl.exe -sS -i --max-time 40 -X POST -H "content-length: 0" -H "x-amzn-request-
 ```
 
 It answers `200`. In the logs, a normal `warm: before_app_ms=N` means the adapter replaced the forged header; `before_app_ms=-` means it reached the app, so tell Claude (the number is only a log line: nothing else reads it).
+
+## 13. The keep-warm ping
+
+Every 5 minutes EventBridge Scheduler invokes the function directly with `{"source":"keep-warm"}`, which reaches `POST /api/warm` (section 12): one copy stays loaded between visitors, so the first visitor after a quiet spell usually lands on a warm copy ([ADR 0005](decisions/0005-serverless-deployment.md)). It keeps one copy, not two, and a copy AWS recycles is replaced by the next ping, not before. It costs about $0 (about 8,900 pings a month, inside the Scheduler and Lambda free tiers). `infra/keep_warm.tf` holds it.
+
+### 1. Create it
+
+From `infra/`, `terraform plan` should show **5 to add, 0 to change, 0 to destroy**: `aws_scheduler_schedule_group.keep_warm` (`travel-guide`), `aws_iam_role.keep_warm` and `aws_iam_role_policy.keep_warm` (`travel-guide-keep-warm`), `aws_lambda_function_event_invoke_config.backend` and `aws_scheduler_schedule.keep_warm`. Values holding the account id show as sensitive or known after apply. Anything else: stop and ask. Then `terraform apply`, and `terraform plan` again: **No changes**.
+
+### 2. Check the settings took
+
+Keep the `--query`: the full output holds ARNs with the account id.
+
+```powershell
+aws scheduler get-schedule --name travel-guide-keep-warm --group-name travel-guide --region [region] --query "[State,ScheduleExpression,Target.RetryPolicy,Target.Input]"
+```
+
+```powershell
+aws lambda get-function-event-invoke-config --function-name travel-guide-backend --region [region] --query "[MaximumRetryAttempts,MaximumEventAgeInSeconds]"
+```
+
+Expect `ENABLED`, `rate(5 minutes)`, retries 0 and age 60, the input `{"source":"keep-warm"}`; then `0` and `60`.
+
+### 3. Check the pings arrive
+
+A broken ping is silent: Lambda and Scheduler count the invoke as a success whatever the app answers. Check after the apply, and again after each deploy. Wait at least 15 minutes after a deploy or any manual warm call (section 12), then:
+
+```powershell
+aws logs tail /aws/lambda/travel-guide-backend --since 15m --region [region] | Select-String "warm|REPORT|Status:"
+```
+
+- Count only the warm sets with **no** `warm: before_app_ms` line: pings are direct invokes, so they have none (the deploy script and the section 12 curl do). Expect about 3 (at least 2), about 5 minutes apart, mostly `load_ms=0`, and no `warm failed` or `Status:`.
+- REPORT lines but no warm lines: the event isn't reaching the route (check the image's `AWS_LWA_PASS_THROUGH_PATH`).
+- Nothing at all: Scheduler isn't invoking. Read its metrics for the last 30 minutes:
+
+```powershell
+$end = [DateTime]::UtcNow; $start = $end.AddMinutes(-30)
+"InvocationAttemptCount","TargetErrorCount","InvocationDroppedCount" | ForEach-Object { aws cloudwatch get-metric-statistics --namespace AWS/Scheduler --metric-name $_ --dimensions Name=ScheduleGroup,Value=travel-guide --start-time ($start.ToString("s") + "Z") --end-time ($end.ToString("s") + "Z") --period 1800 --statistics Sum --region [region] --query "[Label,Datapoints[0].Sum]" }
+```
+
+  No attempts: the schedule is off or missing. Attempts with target errors or drops: the role or its policy (section 1's resources).
+
+### 4. Ping or question?
+
+Lambda's `START`, `END` and `REPORT` lines don't name the route. One copy handles one request at a time, so everything between a `START` and its `REPORT` in the same log stream (the name before each line in `aws logs tail`) belongs to one request: `timings:` or `answer:` lines mean a question; `warm:` lines without `before_app_ms` mean a ping. An `INIT_REPORT` (a new copy failing to start) comes before the `START`, so read the stream around it.
+
+### 5. A week against the success target
+
+The success target for the cold-start work (target B) is read from the logs over 7 days. Until the site routes `/api/*`, only you ask questions, so collect it on purpose:
+
+- **On at least 5 different days within 7**, after at least 1 hour with no question (pings don't count), ask one question. Each spends one of the day's questions. From the repository root, set the address with `$api = terraform -chdir=infra output -raw api_url`, then write `question.json` and read `$code` as in section 11 step 2 (step 3 deletes both), and run only its right-code curl.
+- **After each**:
+
+  ```powershell
+  aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region] | Select-String "timings:|answer:|out of time|/api/answer |sts token failed|REPORT"
+  ```
+
+  The question's `REPORT` is the first after its `answer:` line in the same stream. Its answer time is `before_app_ms` (from `timings:`) plus `search_ms` and `claude_ms` (from `answer:`). Pass: under 8 s on a warm copy; under 15 s if its `REPORT` shows `Init Duration` (or an `INIT_REPORT` came first); never over 30 s. If no question started a copy, that case is "not measured".
+- **At the end of the week** (logs are kept 14 days):
+
+  ```powershell
+  aws logs tail /aws/lambda/travel-guide-backend --since 7d --region [region] | Select-String "/api/answer |out of time|sts token failed|warm failed|Status:" -Context 8,0
+  ```
+
+  `-Context 8,0` shows the 8 lines before each match; keep only those from the same log stream (the name before each line). Pass: no `/api/answer` error line and no `REPORT` with a `Status:` **for a question** (step 4 tells them apart). A failed ping (a `warm failed` line, or a `Status:` on a ping) doesn't fail the week, but count the failed pings and their causes next to the result: pings that keep timing out mean slow loads are still happening.
+- **Claude outages count apart**, not as a fail: an error whose cause is `OverloadedError`, `RateLimitError`, `BadRequestError`, `InternalServerError`, `ServiceUnavailableError`, `GatewayTimeoutError` or `APIConnectionError`, with no `out of time` line. Except: an `APIConnectionError` counts as ours (it fails the week) when an `sts token failed` line comes with it, or when it hit a first question after idle and asking again worked. A Claude timeout (`APITimeoutError`) is not in the list: it fails the week, as the timeout is ours, set to fit the 30 s limit.
+
+### Turn it off
+
+Set `keep_warm_enabled = false` in `terraform.tfvars`; `plan` shows **1 to change** (the schedule's state), then apply. Set it back to turn it on. This pauses the ping; it isn't a way to stop the backend (section 11, "Stop it").

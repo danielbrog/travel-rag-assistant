@@ -122,3 +122,10 @@ variable "answer_model" {
     error_message = "answer_model must not be blank: leave it unset for the default."
   }
 }
+
+variable "keep_warm_enabled" {
+  description = "Run the keep-warm ping every 5 minutes (keep_warm.tf). false pauses it with one apply."
+  type        = bool
+  default     = true
+  nullable    = false
+}
