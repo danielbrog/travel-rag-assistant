@@ -5,6 +5,7 @@ import time
 from fastapi import FastAPI, Request
 
 from travel_guide.api import answer, health, warm
+from travel_guide.api.before_app import log_before_app
 from travel_guide.api.errors import add_error_handlers
 from travel_guide.config import get_settings
 
@@ -47,6 +48,8 @@ def create_app() -> FastAPI:
         # The answer route's time budget counts from here: before the body is read, the access
         # code is checked or the Neon URL is read from SSM (ADR 0015 amendment of 2026-12-21).
         request.state.started = time.perf_counter()
+        # Here, not in the route: a request killed later (in the SSM read, say) still logs it.
+        log_before_app(request)
         return await call_next(request)
 
     return app

@@ -455,7 +455,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 - Each command first prints `"StatusCode": 200`: that is Lambda saying it ran the function, not the app's answer. The app's status is `"statusCode"` inside the output file, printed after it.
 - The first prints `"statusCode":200` with `{\"status\":\"ok\"}` in the body. The first call after a deploy is a cold start and takes longer.
 - The second prints `"statusCode":200` with an answer and citations in the body. A 503 or 500 says which part isn't ready (503 `database_unavailable`: SSM or Neon; 503 `upstream_unavailable` or 500 `server_error`: the Claude sign-in or Claude; see the logs).
-- The logs (errors, timings and the zone ID only): `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`. A sign-in refused by AWS shows `sts token failed: AccessDenied`.
+- The logs (errors, timings and the zone ID only): `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region]`. A sign-in refused by AWS shows `sts token failed: AccessDenied`. The question file's `"timeEpoch":0` makes it log `timings: before_app_ms=-`, as expected for a hand-written request; the health file logs no such line.
 - If the invoke itself is rejected (the adapter doesn't accept the hand-written request), skip this test: section 11 tests through API Gateway with curl.
 - Delete the files after: `Remove-Item "$env:TEMP\health.json", "$env:TEMP\question.json", "$env:TEMP\health-out.json", "$env:TEMP\answer-out.json"` (the question file holds the access code).
 
@@ -575,6 +575,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 - The logs: `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region] | Select-String "warm|zone lookup|ssm read"`. Expect `warm: zone=use2-az…` (the data centre's ID), `warm: load_ms=N` (about 1,000 on a new copy, 0 after) and `warm: embed_ms=N`.
 - `zone=-` doesn't fail the warm-up. With a `zone lookup failed: …` line (a status code or error class), the metadata endpoint didn't answer; that line appears only on a copy's first call, so later calls on the same copy show `zone=-` alone. On the very first call with no failure line, Lambda didn't set the endpoint's variables.
 - `warm failed at <step>: <Class>` names the step that failed: `model`, `database_url` (SSM; an `ssm read failed: <code>` line just before gives AWS's error code) or `claude` (building the client; nothing is sent).
+- A direct invoke shows no `before_app_ms` line: it doesn't come through the gateway.
 - Delete the files after: `Remove-Item "$env:TEMP\keep-warm.json", "$env:TEMP\warm-out.json"`.
 
 ### 2. Through the API
@@ -586,3 +587,11 @@ curl.exe -sS -i -X POST "$api/api/warm"
 ```
 
 It answers `200` with `{"status":"ok"}`, and the logs show the warm lines again (`load_ms=0` on the same copy). A `404` means the deployed image is older than the route. From then on `scripts/deploy_backend.py` makes this call itself after every update (section 9).
+
+Through the API the logs also show `warm: before_app_ms=N` first: the time from the gateway to the app, by the gateway's clock. Passing is a number (a small negative one is clock drift and counts). No line: first check the deployed image includes this change (an older one with the warm route answers `200` and logs none); if it does, the adapter passed no request context. `before_app_ms=-`: the context has no usable time, so its shape may have changed. Tell Claude in either case. Then check that a visitor can't forge it. The adapter should replace the header with its own:
+
+```powershell
+curl.exe -sS -i --max-time 40 -X POST -H "content-length: 0" -H "x-amzn-request-context: x" "$api/api/warm"
+```
+
+It answers `200`. In the logs, a normal `warm: before_app_ms=N` means the adapter replaced the forged header; `before_app_ms=-` means it reached the app, so tell Claude (the number is only a log line: nothing else reads it).

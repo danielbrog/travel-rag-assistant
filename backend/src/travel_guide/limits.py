@@ -20,7 +20,10 @@ is left of the budget, so a slow step leaves Claude less time, or none (a refund
 
 # The whole question.
 GATEWAY_LIMIT_S = 30.0  # CloudFront, API Gateway and Lambda all stop here
-BEFORE_APP_S = 2.0  # an estimate until slice 12d measures cold starts
+# Measured in slice 12d (2026-12-22): about 5–6 s before the app on a new copy (Init Duration
+# alone 4.75–6.18 s), about 28.5 s once on a never-run image; tens of ms on a warm copy. Kept at
+# 2 on purpose until the before_app_ms log lines show what a change should be.
+BEFORE_APP_S = 2.0
 REQUEST_BUDGET_S = 25.0
 RESPONSE_S = 3.0  # covers REFUND_CONNECT_S when a late failure gives the cap place back
 

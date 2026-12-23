@@ -65,6 +65,12 @@ def status_error(status: int) -> anthropic.APIStatusError:
     return anthropic.APIStatusError("refused", response=response, body=None)
 
 
+def overloaded() -> anthropic.OverloadedError:
+    """What the SDK raises for a 529 (it picks a class per status)."""
+    response = httpx.Response(529, request=_REQUEST)
+    return anthropic.OverloadedError("overloaded", response=response, body=None)
+
+
 def connection_error() -> anthropic.APIConnectionError:
     return anthropic.APITimeoutError(request=_REQUEST)
 
