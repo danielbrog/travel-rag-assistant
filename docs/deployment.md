@@ -316,6 +316,11 @@ py -3 -I scripts/deploy_backend.py             # builds, pushes and updates the 
 - It refuses to run when `backend/` has uncommitted or untracked files, or git-ignored `.py`, `.sql` or `.toml` files under `backend/src` (a dry run only warns): the image would then hold code that isn't in the commit its tag names. Commit or remove them.
 - If ECR already has the commit's image, it skips the build and push (and only updates the Lambda). That makes a rerun after a failure quick, and redeploying an older commit is: check it out, run the script.
 - It prints `Image tag: [tag]`. Section 10's first `terraform apply` needs one.
+- Once the API exists (section 11), every update is checked: `GET /api/health` (3 tries, 5 s apart), then `POST /api/warm` (3 tries, 10 s apart), which loads the model on the new copy so the first visitor doesn't wait for it. The address is read from the `api_url` output and never printed. Before section 11 the checks are skipped.
+  - Health failing exits 1: the new image doesn't start, the function is stopped (section 11, "Stop it") or the throttle refused it. The message gives the logs command first and, if the new image is at fault, the commands to roll back to the tag the Lambda ran before (`git checkout [tag]`, the script, `git checkout main`).
+  - Warm answering with an error (such as 503 `not_ready`) also exits 1; `not_ready` can be a setting (SSM parameter, Claude ids), which a rollback doesn't fix. A 404 means the commit has no `/api/warm`.
+  - Warm getting no reply from the app in time (a timeout or a gateway error) only warns and exits 0, with no "Done": the first load may be slow. Check the logs and try the curl line it prints; a crash every time shows the same way, so look for `Runtime exited` or memory near the limit.
+  - The checks prove the app starts and one copy is warm, not that Neon or Claude answer, nor that the next copy is warm.
 - The ECR login lasts while the script runs. It is saved in a throwaway Docker settings folder that the script deletes at the end, not in your own settings: Docker Desktop keeps logins in Windows Credential Manager, which refuses ECR's long password (`error storing credentials`). If the script is killed (for example the window is closed), delete any `deploy-backend-docker-*` folder in `%TEMP%`: it holds the login, valid for 12 hours. Output is masked; don't paste raw `aws` or `docker` output anywhere, as it holds the account id.
 - Optional, the scan of an image's OS packages: `aws ecr describe-image-scan-findings --repository-name travel-guide-backend --image-id imageTag=[tag] --region [region] --query "imageScanFindings.findingSeverityCounts"`.
 
@@ -456,7 +461,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 
 ### From now on
 
-- `scripts/deploy_backend.py` now also points the function at each image it pushes and waits for the update (section 9).
+- `scripts/deploy_backend.py` now also points the function at each image it pushes and waits for the update, and after section 11 checks `/api/health`, then warms with `/api/warm` (section 9).
 - A changed setting (`terraform.tfvars`) needs `terraform apply`, which keeps the running code.
 - `backend_image_tag` is only used when the function is created. Before anything recreates it (a `-replace`, or a destroy and apply), set it to the newest pushed tag (section 9): ECR keeps only 3, and an old tag may be gone or deploy old code.
 - A function idle for weeks goes **Inactive**: the first request after that fails while Lambda fetches the image again; a retry a little later works.
@@ -580,4 +585,4 @@ With `$api` as in section 11:
 curl.exe -sS -i -X POST "$api/api/warm"
 ```
 
-It answers `200` with `{"status":"ok"}`, and the logs show the warm lines again (`load_ms=0` on the same copy). A `404` means the deployed image is older than the route.
+It answers `200` with `{"status":"ok"}`, and the logs show the warm lines again (`load_ms=0` on the same copy). A `404` means the deployed image is older than the route. From then on `scripts/deploy_backend.py` makes this call itself after every update (section 9).
