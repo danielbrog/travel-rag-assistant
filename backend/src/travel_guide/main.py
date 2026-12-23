@@ -4,6 +4,7 @@ import time
 
 from fastapi import FastAPI, Request
 
+from travel_guide import guards
 from travel_guide.api import answer, health, warm
 from travel_guide.api.before_app import log_before_app
 from travel_guide.api.errors import add_error_handlers
@@ -38,6 +39,8 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    # One per app, so per Lambda copy (ADR 0008); on app.state so each test's app starts empty.
+    app.state.cap_memory = guards.CapMemory()
     app.include_router(health.router, prefix="/api")
     app.include_router(answer.router, prefix="/api")
     app.include_router(warm.router, prefix="/api")

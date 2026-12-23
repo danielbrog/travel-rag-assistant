@@ -1,9 +1,9 @@
 """POST /api/answer: guards, retrieval, one Claude call, citations (ADR 0015, 0016).
 
 Order: access code (a dependency, so a wrong code is refused before the body is validated; only
-unparseable JSON is reported first), body validation, daily cap, retrieval, Claude. The question
-travels only in the body, never the URL, and is never logged; logs hold numbers and exception
-class names only (ADR 0009).
+unparseable JSON is reported first), body validation, the copy's cap memory (before connecting),
+daily cap, retrieval, Claude. The question travels only in the body, never the URL, and is never
+logged; logs hold numbers and exception class names only (ADR 0009).
 """
 
 import logging
@@ -105,7 +105,7 @@ class Store:
                 aws.forget_parameters()  # the password changed: SSM has the new URL
             raise
 
-    def reserve(self, conn: psycopg.Connection) -> date | None:
+    def reserve(self, conn: psycopg.Connection) -> tuple[date, bool]:
         return guards.reserve(conn, self.cap)
 
     def search(
@@ -122,6 +122,11 @@ class Store:
 
 
 AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+def _daily_limit() -> ApiError:
+    """One reply for both refusals, so a remembered one can't differ from the database's."""
+    return ApiError(429, "daily_limit", "The daily demo limit is reached.")
 
 
 def require_access_code(
@@ -172,6 +177,10 @@ def answer(
 ) -> AnswerResponse:
     # Set by main.py's middleware as the request reached the app; now, if it didn't run.
     start = getattr(request.state, "started", None) or time.perf_counter()
+    memory: guards.CapMemory = request.app.state.cap_memory
+    if memory.is_reached():  # this copy saw the cap full today: no connection, no Neon wake-up
+        logger.info("daily_limit: remembered")
+        raise _daily_limit()
     day = None
     answered = False  # set once Claude has replied: from then on the question is spent
     earlier = [x.question for x in body.history]
@@ -192,10 +201,13 @@ def answer(
                 (connecting - start) * 1000,
                 (connected - connecting) * 1000,
             )
-            day = store.reserve(conn)
+            today, taken = store.reserve(conn)
             logger.info("timings: reserve_ms=%d", (time.perf_counter() - connected) * 1000)
-            if day is None:
-                raise ApiError(429, "daily_limit", "The daily demo limit is reached.")
+            if not taken:  # day stays None: a refused question has no place to refund
+                logger.info("daily_limit: reached")
+                memory.remember(today)
+                raise _daily_limit()
+            day = today
 
             def search(text: str, k: int) -> list[Hit]:
                 nonlocal searches

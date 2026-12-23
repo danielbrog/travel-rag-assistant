@@ -464,6 +464,7 @@ aws lambda invoke --function-name travel-guide-backend --payload "fileb://$env:T
 
 - `scripts/deploy_backend.py` now also points the function at each image it pushes and waits for the update, and after section 11 checks `/api/health`, then warms with `/api/warm` (section 9).
 - A changed setting (`terraform.tfvars`) needs `terraform apply`, which keeps the running code.
+- A copy that has seen the daily cap full keeps refusing without the database until midnight UTC ([ADR 0008](decisions/0008-cost-and-abuse-guards.md)). After resetting or lowering `daily_usage` by hand in Neon, replace the copies (a deploy, or a settings change and apply) or wait for midnight.
 - `backend_image_tag` is only used when the function is created. Before anything recreates it (a `-replace`, or a destroy and apply), set it to the newest pushed tag (section 9): ECR keeps only 3, and an old tag may be gone or deploy old code.
 - A function idle for weeks goes **Inactive**: the first request after that fails while Lambda fetches the image again; a retry a little later works. The keep-warm ping (section 13) prevents this while it is on and the function isn't stopped.
 - Don't paste the output of `aws lambda get-function-configuration` without a `--query`: it lists the environment, the access code and ids among it.

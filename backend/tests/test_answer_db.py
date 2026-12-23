@@ -33,14 +33,20 @@ def count(conn, day=None) -> int | None:
     return row and row[0]
 
 
-def test_reserve_counts_until_the_cap(db):
-    days = [guards.reserve(db, 2) for _ in range(3)]
-    assert days[0] == days[1] and days[2] is None
+def utc_today(conn) -> date:
+    return conn.execute("SELECT (now() AT TIME ZONE 'UTC')::date").fetchone()[0]
+
+
+def test_reserve_counts_until_the_cap_and_names_the_day_it_refused_on(db):
+    results = [guards.reserve(db, 2) for _ in range(3)]
+    assert [taken for _, taken in results] == [True, True, False]
+    assert len({day for day, _ in results}) == 1  # the refusal's day is the counted day
+    assert results[0][0] == utc_today(db)
     assert count(db) == 2
 
 
-def test_cap_of_zero_refuses_everything(db):
-    assert guards.reserve(db, 0) is None
+def test_cap_of_zero_refuses_everything_on_today(db):
+    assert guards.reserve(db, 0) == (utc_today(db), False)
     assert count(db) is None
 
 
@@ -51,12 +57,12 @@ def test_concurrent_reserves_never_pass_the_cap(db_url, db):
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(one, range(20)))
-    assert sum(day is not None for day in results) == 5
+    assert sum(taken for _, taken in results) == 5
     assert count(db) == 5
 
 
 def test_refund_hits_the_counted_day_only_and_never_goes_below_zero(db):
-    day = guards.reserve(db, 10)
+    day, _ = guards.reserve(db, 10)
     guards.refund(db, day - timedelta(days=1))  # e.g. a refund just after midnight
     assert count(db) == 1
     guards.refund(db, day)
