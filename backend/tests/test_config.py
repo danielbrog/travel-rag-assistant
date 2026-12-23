@@ -103,6 +103,23 @@ def test_blank_secret_counts_as_unset(monkeypatch, name):
     assert getattr(Settings(_env_file=None), name.lower()) is None
 
 
+def test_lambda_metadata_settings_are_read_and_the_token_hidden(monkeypatch):
+    monkeypatch.setenv("AWS_LAMBDA_METADATA_API", "169.254.100.1:9001")
+    monkeypatch.setenv("AWS_LAMBDA_METADATA_TOKEN", "metadata-token-sentinel")
+    settings = Settings(_env_file=None)
+    assert settings.aws_lambda_metadata_api == "169.254.100.1:9001"
+    assert settings.aws_lambda_metadata_token.get_secret_value() == "metadata-token-sentinel"
+    assert "metadata-token-sentinel" not in repr(settings)
+
+
+@pytest.mark.parametrize("name", ["AWS_LAMBDA_METADATA_API", "AWS_LAMBDA_METADATA_TOKEN"])
+def test_lambda_metadata_settings_default_to_unset(monkeypatch, name):
+    monkeypatch.delenv(name, raising=False)
+    assert getattr(Settings(_env_file=None), name.lower()) is None
+    monkeypatch.setenv(name, " ")
+    assert getattr(Settings(_env_file=None), name.lower()) is None
+
+
 def test_negative_cap_is_rejected(monkeypatch):
     monkeypatch.setenv("DAILY_QUESTION_CAP", "-1")
     with pytest.raises(ValidationError):

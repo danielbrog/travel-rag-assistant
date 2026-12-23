@@ -3,7 +3,8 @@
 # Local checks: docs/development.md, "Backend image".
 #
 # Lambda runs it through AWS Lambda Web Adapter, which turns Lambda's events into HTTP requests
-# to uvicorn on port 8080. The embedding model is baked in and checked against the snapshot
+# to uvicorn on port 8080; events that aren't HTTP requests (a direct invoke, the keep-warm ping)
+# arrive as POST /api/warm. The embedding model is baked in and checked against the snapshot
 # during the build, so a cold start never downloads it and never runs a changed model.
 
 # Named stages, so Dependabot sees every image this file uses.
@@ -46,7 +47,8 @@ ENV PATH=/app/.venv/bin:$PATH \
     FASTEMBED_CACHE_PATH=/opt/models \
     HF_HUB_OFFLINE=1 \
     AWS_LWA_PORT=8080 \
-    AWS_LWA_READINESS_CHECK_PATH=/api/health
+    AWS_LWA_READINESS_CHECK_PATH=/api/health \
+    AWS_LWA_PASS_THROUGH_PATH=/api/warm
 COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
 COPY --from=model /opt/models /opt/models
 COPY --from=deps /app/.venv /app/.venv
@@ -64,5 +66,6 @@ RUN --network=none \
     python -m travel_guide.embedding_check /tmp/snapshot.json
 
 EXPOSE 8080
-# No access log: it would put request lines in Lambda's logs, which hold errors and timings only.
+# No access log: it would put request lines in Lambda's logs, which hold errors, timings and the
+# zone ID only.
 CMD ["uvicorn", "travel_guide.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]

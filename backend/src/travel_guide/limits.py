@@ -38,6 +38,9 @@ EXCHANGE_READ_S = 3.0
 AWS_CONNECT_S = 1
 AWS_READ_S = 2
 
+# Lambda's metadata endpoint, for the zone ID (POST /api/warm only, not on a question's path).
+METADATA_TIMEOUT_S = 1
+
 # Neon.
 NEON_CONNECT_S = 5  # the question's connection: Neon may need to wake
 REFUND_CONNECT_S = 2  # giving a cap place back, after a failure

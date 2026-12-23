@@ -1,6 +1,7 @@
-"""SSM and STS calls with stubbed boto3 clients: no AWS, no credentials."""
+"""SSM, STS and metadata endpoint calls with stubbed clients: no AWS, no credentials."""
 
 import logging
+from types import SimpleNamespace
 
 import anthropic
 import botocore.session
@@ -139,3 +140,92 @@ def test_the_installed_botocore_has_both_operations():
     session = botocore.session.get_session()
     assert "GetWebIdentityToken" in session.get_service_model("sts").operation_names
     assert "GetParameter" in session.get_service_model("ssm").operation_names
+
+
+def test_prepare_sts_builds_the_client_without_calling_it(fake):
+    fake["sts"] = FakeClient(AssertionError("no STS call"))
+    aws.prepare_sts("us-east-2")
+    assert fake["sts"].calls == []
+
+
+# The zone lookup, against a fake http.client connection: no network.
+TOKEN = "metadata-token-sentinel-7"
+API = "169.254.100.1:9001"
+
+
+class FakeConnection:
+    """Stands in for http.client.HTTPConnection; replies with `result` or raises it."""
+
+    made: list["FakeConnection"] = []
+    result: object = None  # set by the fixture
+
+    def __init__(self, host, timeout):
+        self.host, self.timeout = host, timeout
+        self.requests: list[tuple] = []
+        self.closed = False
+        FakeConnection.made.append(self)
+
+    def request(self, method, path, headers):
+        self.requests.append((method, path, headers))
+        if isinstance(self.result, BaseException):
+            raise self.result
+
+    def getresponse(self):
+        status, body = self.result
+        return SimpleNamespace(status=status, read=lambda n: body[:n])
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def metadata(monkeypatch):
+    FakeConnection.made = []
+    FakeConnection.result = (200, b'{"AvailabilityZoneID": "use2-az1", "Later": 1}')
+    monkeypatch.setattr(aws.http.client, "HTTPConnection", FakeConnection)
+    aws.zone_id.cache_clear()
+    yield FakeConnection
+    aws.zone_id.cache_clear()
+
+
+def test_zone_id_asks_the_endpoint_once_per_copy(metadata):
+    assert aws.zone_id(API, TOKEN) == "use2-az1"
+    assert aws.zone_id(API, TOKEN) == "use2-az1"
+    (conn,) = metadata.made
+    assert (conn.host, conn.timeout) == (API, limits.METADATA_TIMEOUT_S)
+    assert conn.requests == [
+        ("GET", aws.METADATA_PATH, {"Authorization": f"Bearer {TOKEN}"}),
+    ]
+    assert aws.METADATA_PATH == "/2026-01-15/metadata/execution-environment"
+    assert conn.closed
+
+
+@pytest.mark.parametrize(("api", "token"), [(None, TOKEN), (API, None), (None, None)])
+def test_zone_id_unset_endpoint_sends_nothing(metadata, api, token, caplog):
+    assert aws.zone_id(api, token) is None
+    assert metadata.made == [] and caplog.text == ""
+
+
+@pytest.mark.parametrize(
+    ("result", "logged"),
+    [
+        (TimeoutError(f"timed out sending {TOKEN}"), "TimeoutError"),
+        (ConnectionRefusedError(TOKEN), "ConnectionRefusedError"),
+        ((401, b'{"message": "bad token"}'), "status 401"),
+        ((200, b"not json"), "JSONDecodeError"),
+        ((200, b"[1, 2]"), "AttributeError"),
+        ((200, b"{}"), "unexpected value"),
+        ((200, b'{"AvailabilityZoneID": "USE2 az1; x"}'), "unexpected value"),
+        ((200, b'{"AvailabilityZoneID": 7}'), "unexpected value"),
+        ((200, b'{"AvailabilityZoneID": "' + b"a" * 40 + b'"}'), "unexpected value"),
+    ],
+)
+def test_zone_id_failure_is_none_logged_once_without_the_token(metadata, result, logged, caplog):
+    metadata.result = result
+    with caplog.at_level(logging.WARNING):
+        assert aws.zone_id(API, TOKEN) is None
+        assert aws.zone_id(API, TOKEN) is None  # not tried again on this copy
+    assert len(metadata.made) == 1
+    assert caplog.text.count("zone lookup failed") == 1
+    assert logged in caplog.text
+    assert TOKEN not in caplog.text

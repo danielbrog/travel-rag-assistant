@@ -59,6 +59,8 @@ uv run ruff format .                            # format
 
 http://localhost:8000/api/health should show `{"status":"ok"}`, and http://localhost:8000/api/docs shows the API docs. The health check never touches the database.
 
+`curl.exe -X POST http://127.0.0.1:8000/api/warm` loads the embedding model and embeds one fixed text, as a deployed copy does before its first question (no access code, no database, no Claude; on Lambda it also reads the Neon URL from SSM and builds the Claude client). It answers `{"status":"ok"}`, or 503 `not_ready` with a `warm failed at <step>: <Class>` log line.
+
 ### Backend image
 
 The deployed backend is a container image (`backend/Dockerfile`, [ADR 0005](decisions/0005-serverless-deployment.md)): Python 3.12 slim, the locked packages, the embedding model built in, and AWS Lambda Web Adapter, which hands Lambda's requests to uvicorn on port 8080. Only the files `backend/.dockerignore` lets in reach it (source `.py`, `.sql` and `.toml`, the lockfile and the embedding snapshot), never `.env`. The build checks the built-in model against the embedding snapshot offline and fails if it differs. Docker Desktop must be running. From `backend/`:
@@ -83,7 +85,7 @@ docker run --rm --read-only --tmpfs /tmp --user 12345:12345 --network travel-gui
 - The embed prints `(1, 384)` with no network: the model is in the image.
 - The last one searches the local database (start it and load it first) from inside the image, on the Docker network the database runs on.
 - In Git Bash, set `MSYS_NO_PATHCONV=1` first, or `/tmp` becomes a Windows path.
-- The image keeps ONNX Runtime's telemetry off (`ORT_DISABLE_TELEMETRY=1`) and uvicorn's access log off, so Lambda's logs hold errors and timings only. CI's "Backend image" job checks both, and runs the health check and the embed as above.
+- The image keeps ONNX Runtime's telemetry off (`ORT_DISABLE_TELEMETRY=1`) and uvicorn's access log off, so Lambda's logs hold errors, timings and the zone ID only. CI's "Backend image" job checks both, and runs the health check and the embed as above.
 
 ## Front end
 
@@ -223,7 +225,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/answer -ContentTyp
 - The reply has `answer` (with `[n]` markers), `citations` (article, section, Wikivoyage link, last edited, an excerpt), `provinces` and `truncated`. Errors are `{code, message}`; the table is in ADR 0015.
 - The body can also hold `history` (up to 3 earlier `{question, answer}` pairs, oldest first), `province`, and `summary` and `suggested_question` exactly as the last reply returned them ([ADR 0016](decisions/0016-follow-up-search-and-summary.md)). With history, the search also runs on each earlier question joined to the new one, and 12 chunks go to Claude.
 - The reply also has `summary` (send it back next time; never shown) and `suggested_question` (Claude's guess when it isn't sure what you mean, or null).
-- The log line `answer: in=… out=… searches=… chunks=… search_ms=… claude_ms=…` gives counts and timings; nothing logs the question, the summary or the suggestion. More lines time a question's steps, each logged as the step finishes so a request killed at the timeout still shows how far it got: `timings: setup_ms=… connect_ms=…` (from the request reaching the app to the database connect, including the first SSM read on Lambda; the connect itself, which includes Neon waking), `timings: reserve_ms=…` (the cap's update, Neon's first query), then for each search `search: load_ms=…` (loading the model, on a copy's first search only; 0 after), `search: embed_ms=…` and `search: query_ms=…` (the database part), then `timings: retrieve_ms=…` (from the connect: the cap and all the searches), and, on Lambda, `sts token ms=…` (getting the Claude sign-in token, which is part of `claude_ms`). The cold start before the app sees the request isn't in them: on Lambda it's the `Init Duration` in the log's `REPORT` line.
+- The log line `answer: in=… out=… searches=… chunks=… search_ms=… claude_ms=…` gives counts and timings; nothing logs the question, the summary or the suggestion. More lines time a question's steps, each logged as the step finishes so a request killed at the timeout still shows how far it got: `timings: setup_ms=… connect_ms=…` (from the request reaching the app to the database connect, including the first SSM read on Lambda; the connect itself, which includes Neon waking), `timings: reserve_ms=…` (the cap's update, Neon's first query), then for each search `search: load_ms=…` (loading the model, on a copy's first search only; 0 after), `search: embed_ms=…` and `search: query_ms=…` (the database part), then `timings: retrieve_ms=…` (from the connect: the cap and all the searches), and, on Lambda, `sts token ms=…` (getting the Claude sign-in token, which is part of `claude_ms`). The cold start before the app sees the request isn't in them: on Lambda it's the `Init Duration` in the log's `REPORT` line. `POST /api/warm` logs `warm: zone=…` (the copy's Availability Zone ID on Lambda, `-` elsewhere), `warm: load_ms=…` and `warm: embed_ms=…`, each as it finishes.
 - The tests never call Claude: they use a fake client (`tests/fakes.py`).
 
 ### The live check
