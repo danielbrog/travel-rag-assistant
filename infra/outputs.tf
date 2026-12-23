@@ -45,8 +45,9 @@ output "lambda_function_name" {
   value       = aws_lambda_function.backend.function_name
 }
 
-# Sensitive so it isn't printed after every apply: it is the backend's public address until
-# CloudFront's /api/* fronts it. Read it with: terraform output -raw api_url
+# Sensitive so it isn't printed after every apply: the backend's direct address, which
+# scripts/deploy_backend.py checks (visitors use the site's /api/*). Read it with:
+# terraform output -raw api_url
 output "api_url" {
   description = "The HTTP API's address (no trailing slash); the app's routes are under /api."
   value       = aws_apigatewayv2_api.backend.api_endpoint

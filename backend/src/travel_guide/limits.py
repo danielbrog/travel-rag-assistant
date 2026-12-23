@@ -1,7 +1,8 @@
 """Every time limit on the path of one question, in one place, because they must add up.
 
-CloudFront, API Gateway and Lambda each stop a request at 30 s, and a request cut off there never
-reaches the code that refunds its cap place, so everything below fits inside 30 s
+API Gateway and Lambda each stop a request at 30 s (CloudFront waits 35 s, so the gateway's own
+error reaches the caller first), and a request cut off there never reaches the code that refunds
+its cap place, so everything below fits inside 30 s
 (tests/test_limits.py checks the sums; ADR 0015 amendment of 2026-12-21):
 
     BEFORE_APP_S                 gateway and cold start, before our code runs     2
@@ -19,7 +20,7 @@ is left of the budget, so a slow step leaves Claude less time, or none (a refund
 """
 
 # The whole question.
-GATEWAY_LIMIT_S = 30.0  # CloudFront, API Gateway and Lambda all stop here
+GATEWAY_LIMIT_S = 30.0  # API Gateway and Lambda stop here; CloudFront waits 35 s (infra/cdn.tf)
 # Measured in slice 12d (2026-12-22): about 5–6 s before the app on a new copy (Init Duration
 # alone 4.75–6.18 s), about 28.5 s once on a never-run image; tens of ms on a warm copy. Kept at
 # 2 on purpose until the before_app_ms log lines show what a change should be.
