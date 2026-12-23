@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route)
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route); 2026-12-23 (the keep-warm ping; cap memory)
 
 ## Context
 
@@ -68,3 +68,18 @@ One case costs more: if SSM hangs or fails, each call on Lambda waits up to abou
 ## Amendment (2026-12-23): the keep-warm ping
 
 The keep-warm ping ([0005](0005-serverless-deployment.md)) invokes the function every 5 minutes, about 8,900 times a month. On a warm copy each takes tens of milliseconds; even if every one ran the full 30 s, that is about 268,000 GB-s, inside Lambda's free 400,000 a month. Nothing retries a ping (0 retries, 60 s age on both Scheduler and the function), so a failing app can't multiply them. While the function is stopped (reserved concurrency 0), pings are dropped, not queued, and resume when it is restarted. `keep_warm_enabled = false` only pauses the ping; it is not a stop, and applying it while the function is stopped also lifts the stop, like any apply.
+
+## Amendment (2026-12-23): cap memory
+
+Slice 12d-4 replaces the "until 12d-4" sentences in the flood bound above. When the database refuses a question because the day's cap is full, the copy that asked remembers that day, the database's UTC day from the same statement that refused it. Until the copy's own UTC date moves past it, the copy answers the same 429 `daily_limit` without connecting to Neon (about 5 ms, estimated: the table's first row). The access code (401) and the body check (422) still come first. It only ever refuses, never grants a place, so the cap still binds before any Claude call. Each refusal logs a fixed line, `daily_limit: reached` from the database or `daily_limit: remembered` from the memory, with no question text.
+
+The memory is per copy, so it doesn't cover:
+
+- **A new copy:** it connects once to learn the cap is full (one connection per new copy per day).
+- **The refund path:** a question that fails before Claude answers still connects to refund its place; the stop command covers that flood, as above.
+- **Requests before the cap:** they reserve a place as before.
+
+Two consequences Daniel accepted (2026-12-23):
+
+- **A refunded place after a copy remembers.** A full count includes questions still in flight; if one of them then fails and refunds, the database has a free place, but a copy that already remembered keeps refusing until midnight UTC. Copies that haven't remembered can still take it. At most the places in flight at that moment are lost, at the end of a day, and Lambda runs at most 10 copies at once on this account.
+- **A hand edit to `daily_usage`** (resetting or lowering the count) isn't seen by a copy that remembers. Replace the copies (any change to the function's settings, then `terraform apply`, or a deploy) or wait for midnight UTC. Locally, restart the API.

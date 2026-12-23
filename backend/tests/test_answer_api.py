@@ -3,7 +3,7 @@
 import json
 import logging
 from contextlib import nullcontext
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import psycopg
@@ -12,7 +12,7 @@ from fakes import FakeClaude, connection_error, hit, overloaded, reply, status_e
 from fastapi.testclient import TestClient
 
 from travel_guide import answer as a
-from travel_guide import aws, main
+from travel_guide import aws, guards, main
 from travel_guide.api import answer as route
 from travel_guide.api import before_app
 from travel_guide.config import Settings, get_settings
@@ -25,23 +25,30 @@ DAY = date(2026, 12, 15)
 
 
 class FakeStore(route.Store):
-    """Counts reserves and refunds; search returns `hits` or raises them."""
+    """Counts connections, places taken and refunds; search returns `hits` or raises them.
 
-    def __init__(self, hits=None, day=DAY) -> None:
+    day=None: the cap is full, so reserve refuses on `refused_day` (the database's day).
+    """
+
+    def __init__(self, hits=None, day=DAY, refused_day=DAY) -> None:
         super().__init__(url="unused", cap=200)
         self.hits = [hit(1), hit(2, "Ontario")] if hits is None else hits
         self.day = day
-        self.reserved = self.refunded = 0
+        self.refused_day = refused_day
+        self.connections = self.reserved = self.refunded = 0
         self.searches: list[tuple[str, int]] = []
 
     def connection(self):
+        self.connections += 1
         return nullcontext(None)
 
     def reserve(self, conn):
         if isinstance(self.day, BaseException):
             raise self.day
-        self.reserved += self.day is not None
-        return self.day
+        if self.day is None:
+            return self.refused_day, False
+        self.reserved += 1
+        return self.day, True
 
     def search(self, conn, text, province, k):
         self.province = province
@@ -185,6 +192,85 @@ def test_daily_limit_is_429_and_calls_nothing():
     response = ask(client)
     assert (response.status_code, response.json()["code"]) == (429, "daily_limit")
     assert (store.refunded, len(claude.calls)) == (0, 0)
+
+
+class Clock:
+    """The app's UTC date for cap memory, set by the test."""
+
+    def __init__(self, day: date) -> None:
+        self.day = day
+
+    def __call__(self) -> date:
+        return self.day
+
+
+def capped_client(clock: Clock, **store):
+    client, store, claude = make_client(store=FakeStore(day=None, **store))
+    client.app.state.cap_memory = guards.CapMemory(today=clock)
+    return client, store, claude
+
+
+def test_a_remembered_daily_limit_is_the_same_429_without_the_database(caplog):
+    caplog.set_level(logging.INFO, logger="travel_guide")
+    client, store, claude = capped_client(Clock(DAY))
+    first, second = ask(client), ask(client)
+    assert first.status_code == second.status_code == 429
+    assert first.json() == second.json()
+    assert (store.connections, store.refunded, len(claude.calls)) == (1, 0, 0)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("daily_limit")]
+    assert lines == ["daily_limit: reached", "daily_limit: remembered"]
+    assert "chowder" not in caplog.text.lower()
+
+
+def test_cap_memory_keeps_the_access_code_and_body_checks_first():
+    client, store, _ = capped_client(Clock(DAY))
+    ask(client)
+    assert ask(client, code="wrong").status_code == 401
+    assert ask(client, {"question": ""}).status_code == 422
+    assert store.connections == 1
+
+
+def test_cap_memory_ends_when_the_utc_date_moves_on():
+    clock = Clock(DAY)
+    client, store, _ = capped_client(clock)
+    ask(client)
+    clock.day = date(2026, 12, 16)
+    assert ask(client).status_code == 429
+    assert store.connections == 2  # asked the database again
+
+
+def test_cap_memory_keeps_the_databases_day_not_the_apps():
+    # The database already says 16 December; this copy's clock still says the 15th.
+    client, store, _ = capped_client(Clock(DAY), refused_day=date(2026, 12, 16))
+    ask(client)
+    ask(client)
+    assert store.connections == 2
+
+
+@pytest.mark.parametrize("day", [DAY, psycopg.OperationalError("db down")])
+def test_an_answer_or_a_database_error_sets_no_cap_memory(day):
+    client, store, _ = make_client(store=FakeStore(day=day))
+    client.app.state.cap_memory = memory = guards.CapMemory(today=Clock(DAY))
+    ask(client)
+    ask(client)
+    assert store.connections == 2 and not memory.is_reached()
+
+
+def test_cap_memory_uses_the_utc_date(monkeypatch):
+    # 02:00 UTC on the 16th is still the 15th in Toronto, so a wrong clock fails here.
+    instant = datetime(2026, 12, 16, 2, 0, tzinfo=UTC)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):  # no zone: Toronto's time, so local time fails on any machine
+            return instant.astimezone(tz or timezone(timedelta(hours=-5)))
+
+    monkeypatch.setattr(guards, "datetime", FixedDatetime)
+    memory = guards.CapMemory()
+    memory.remember(date(2026, 12, 16))
+    assert memory.is_reached()
+    memory.remember(date(2026, 12, 15))
+    assert not memory.is_reached()
 
 
 @pytest.mark.parametrize(
