@@ -16,3 +16,4 @@ anthropic_workspace_id       = "wrkspc_[id]"      # the workspace with the $5 li
 # Optional: leave out for the app's defaults.
 # daily_question_cap = 200
 # answer_model       = "claude-haiku-5-5"
+# keep_warm_enabled  = false               # pauses the 5-minute ping (on by default)
