@@ -49,8 +49,8 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def start_clock(request: Request, call_next):
-        # The answer route's time budget counts from here: before the body is read, the access
-        # code is checked or the Neon URL is read from SSM (ADR 0015 amendment of 2026-12-21).
+        # The answer and warmdb routes' time budget counts from here: before the body is read,
+        # the access code is checked or the Neon URL is read from SSM (ADR 0015, 2026-12-21).
         request.state.started = time.perf_counter()
         # Here, not in the route: a request killed later (in the SSM read, say) still logs it.
         log_before_app(request)

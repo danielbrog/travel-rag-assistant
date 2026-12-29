@@ -38,11 +38,20 @@ EXCHANGE_CONNECT_S = 1.0
 EXCHANGE_WRITE_S = 1.0
 EXCHANGE_READ_S = 3.0
 
+# POST /api/warmdb's sign-in: one Models list request, never retried. It starts only while the
+# whole sign-in still fits before REQUEST_BUDGET_S, else it is skipped (the reply is still 200).
+MODELS_CONNECT_S = 1.0
+MODELS_WRITE_S = 1.0
+MODELS_READ_S = 2.0
+LATEST_SIGNIN_S = (
+    REQUEST_BUDGET_S - SIGNIN_RESERVE_S - (MODELS_CONNECT_S + MODELS_WRITE_S + MODELS_READ_S)
+)
+
 # AWS calls (SSM, STS): each at most about 3 s, never retried.
 AWS_CONNECT_S = 1
 AWS_READ_S = 2
 
-# Lambda's metadata endpoint, for the zone ID (POST /api/warm only, not on a question's path).
+# Lambda's metadata endpoint, for the zone ID (the warm-ups only, not on a question's path).
 METADATA_TIMEOUT_S = 1
 
 # Neon.

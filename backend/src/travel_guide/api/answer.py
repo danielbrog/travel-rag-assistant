@@ -89,7 +89,7 @@ class AnswerResponse(BaseModel):
 
 @dataclass
 class Store:
-    """The database side of a question: the daily cap and retrieval."""
+    """The database side of a question (the daily cap and retrieval) and of warmdb."""
 
     url: str
     cap: int
@@ -108,6 +108,9 @@ class Store:
     def reserve(self, conn: psycopg.Connection) -> tuple[date, bool]:
         return guards.reserve(conn, self.cap)
 
+    def cap_state(self, conn: psycopg.Connection) -> tuple[date, bool]:
+        return guards.cap_state(conn, self.cap)
+
     def search(
         self, conn: psycopg.Connection, text: str, province: str | None, k: int
     ) -> list[Hit]:
@@ -124,7 +127,7 @@ class Store:
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def _daily_limit() -> ApiError:
+def daily_limit() -> ApiError:
     """One reply for both refusals, so a remembered one can't differ from the database's."""
     return ApiError(429, "daily_limit", "The daily demo limit is reached.")
 
@@ -180,7 +183,7 @@ def answer(
     memory: guards.CapMemory = request.app.state.cap_memory
     if memory.is_reached():  # this copy saw the cap full today: no connection, no Neon wake-up
         logger.info("daily_limit: remembered")
-        raise _daily_limit()
+        raise daily_limit()
     day = None
     answered = False  # set once Claude has replied: from then on the question is spent
     earlier = [x.question for x in body.history]
@@ -206,7 +209,7 @@ def answer(
             if not taken:  # day stays None: a refused question has no place to refund
                 logger.info("daily_limit: reached")
                 memory.remember(today)
-                raise _daily_limit()
+                raise daily_limit()
             day = today
 
             def search(text: str, k: int) -> list[Hit]:

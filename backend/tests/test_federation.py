@@ -27,19 +27,26 @@ MESSAGE = {
     "stop_sequence": None,
     "usage": {"input_tokens": 10, "output_tokens": 5},
 }
+MODELS = {"data": [], "has_more": False, "first_id": None, "last_id": None}
 TOKEN = {"access_token": "sk-ant-oat01-test", "expires_in": 3600, "token_type": "Bearer"}
 
 
 class FakeApi:
-    """Answers the token exchange and Messages with the given statuses, counting each."""
+    """Answers the token exchange and Messages with the given statuses, counting each; Models
+    (warmdb's sign-in) is counted apart, in models_calls."""
 
-    def __init__(self, exchange: int = 200, messages: int = 200) -> None:
+    def __init__(self, exchange: int = 200, messages: int = 200, models: int = 200) -> None:
         self.statuses = {"/v1/oauth/token": exchange, "/v1/messages": messages}
         self.calls = {path: 0 for path in self.statuses}
         self.bodies: list[bytes] = []
+        self.models, self.models_calls = models, 0
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
+        if path == "/v1/models":
+            self.models_calls += 1
+            body = MODELS if self.models == 200 else {"error": {"type": "permission_error"}}
+            return httpx2.Response(self.models, json=body)
         self.calls[path] += 1
         status = self.statuses[path]
         if path == "/v1/oauth/token":
@@ -168,3 +175,39 @@ def test_the_token_is_asked_for_in_the_lambdas_region(monkeypatch):
 )
 def test_claude_timeout_fits_the_time_left(elapsed, federated, expected):
     assert a.claude_timeout(elapsed, federated) == expected
+
+
+def test_a_sign_in_fetches_the_token_the_next_question_uses():
+    api = FakeApi()
+    client = api.client()
+    a.sign_in(client)
+    assert api.calls == {"/v1/oauth/token": 1, "/v1/messages": 0}
+    assert api.models_calls == 1
+    ask(client)
+    assert api.calls == {"/v1/oauth/token": 1, "/v1/messages": 1}  # no second exchange
+
+
+@pytest.mark.parametrize(
+    ("api", "error"),
+    [
+        (FakeApi(exchange=503), a.ClaudeUnavailable),
+        (FakeApi(exchange=401), a.ClaudeFailed),
+        (FakeApi(models=403), a.ClaudeFailed),
+        (FakeApi(models=529), a.ClaudeUnavailable),
+    ],
+)
+def test_sign_in_failures_map_like_a_questions(api, error):
+    with pytest.raises(error):
+        a.sign_in(api.client())
+    assert api.calls["/v1/messages"] == 0
+
+
+@pytest.mark.parametrize(
+    ("token", "error"), [(unavailable, a.ClaudeUnavailable), (refused, a.ClaudeFailed)]
+)
+def test_sign_in_sts_failures_map_to_our_errors(token, error, monkeypatch):
+    monkeypatch.setattr(aws, "identity_token", token)
+    api = FakeApi()
+    with pytest.raises(error):
+        a.sign_in(api.client())
+    assert api.models_calls == 0

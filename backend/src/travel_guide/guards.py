@@ -1,4 +1,5 @@
-"""Cost guards for the answer route (ADR 0008, 0015): the access code and the daily cap."""
+"""Cost guards for the answer and warmdb routes (ADR 0008, 0015): the access code and the daily
+cap."""
 
 import hmac
 from collections.abc import Callable
@@ -20,6 +21,13 @@ taken AS (
   RETURNING u.day)
 SELECT day, EXISTS (SELECT 1 FROM taken) FROM today"""
 
+# Reads today's count without taking a place: the database's UTC day, and whether the cap is
+# full. No row yet today counts as 0; a cap of 0 is always full, as in _RESERVE.
+_CAP_STATE = """
+WITH today AS (SELECT (now() AT TIME ZONE 'UTC')::date AS day)
+SELECT t.day, coalesce(u.questions, 0) >= %(cap)s
+FROM today t LEFT JOIN daily_usage u ON u.day = t.day"""
+
 # Gives back the place taken on the day it was counted, never below 0.
 _REFUND = "UPDATE daily_usage SET questions = questions - 1 WHERE day = %s AND questions > 0"
 
@@ -35,6 +43,12 @@ def reserve(conn: psycopg.Connection, cap: int) -> tuple[date, bool]:
     return day, taken
 
 
+def cap_state(conn: psycopg.Connection, cap: int) -> tuple[date, bool]:
+    """Today's cap without counting anything: the database's UTC day, and whether it is full."""
+    day, full = conn.execute(_CAP_STATE, {"cap": cap}).fetchone()
+    return day, full
+
+
 def refund(conn: psycopg.Connection, day: date) -> None:
     """Give a place back after a failure that happened before Claude answered."""
     conn.execute(_REFUND, (day,))
@@ -45,11 +59,12 @@ def _utc_today() -> date:
 
 
 class CapMemory:
-    """This copy saw the cap full: refuse without the database until the UTC date moves on.
+    """This copy saw the cap full (a refused question, or warmdb's read of a full count): refuse
+    without the database until the UTC date moves on.
 
     Per copy (one per app, ADR 0008): other copies still ask the database once. The day kept is
     the database's, compared with this copy's UTC date, so clock skew only shifts the end by the
-    skew. Only remembers a refusal, never grants a place.
+    skew. Only remembers a full cap, never grants a place.
     """
 
     def __init__(self, today: Callable[[], date] = _utc_today) -> None:

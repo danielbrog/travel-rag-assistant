@@ -605,6 +605,27 @@ curl.exe -sS -i --max-time 40 -X POST -H "content-length: 0" -H "x-amzn-request-
 
 It answers `200`. In the logs, a normal `warm: before_app_ms=N` means the adapter replaced the forged header; `before_app_ms=-` means it reached the app, so tell Claude (the number is only a log line: nothing else reads it).
 
+### 3. The warmdb route
+
+`POST /api/warmdb` needs the access code: it does the same setup, then reads today's question count from Neon and signs in to Claude, without taking a cap place or sending a message ([ADR 0005](decisions/0005-serverless-deployment.md)). Check it once, after the first image with it is deployed, with `$api` set as above. A wrong code first:
+
+```powershell
+curl.exe -sS -i -X POST -H "content-length: 0" -H "X-Access-Code: wrong" "$api/api/warmdb"
+```
+
+It answers `401` with `access_denied`. Then the README's code:
+
+```powershell
+curl.exe -sS -i -X POST -H "content-length: 0" -H "X-Access-Code: poutine-and-beavertails" "$api/api/warmdb"
+```
+
+- It answers `200` with `{"status":"ok"}` (a `404` means the image is older than the route).
+- The logs: `aws logs tail /aws/lambda/travel-guide-backend --since 10m --region [region] | Select-String "warmdb|sts token|Status:"`. Expect `warmdb: before_app_ms=N`, `warmdb: zone=…`, `warmdb: load_ms=N`, `warmdb: embed_ms=N`, `warmdb: connect_ms=N` and `warmdb: signin_ms=N`. On a copy without a fresh token an `sts token ms=N` line comes just before `warmdb: signin_ms`.
+- Passing needs the `warmdb: signin_ms` line. A 200 with `warmdb: signin skipped elapsed_ms=N` instead means the request ran too long to sign in: run the same curl again (the copy is warm now) and tell Claude if it skips again.
+- `429` with `daily_limit` means today's cap is full; it works again after midnight UTC.
+- A `503` or `500` gives its code: `database_unavailable` (SSM or Neon), `not_ready` (a setup step; `warmdb failed at <step>: <Class>`), `not_configured` (a missing setting), `upstream_unavailable` or `server_error` (the sign-in; the log line names the error class). Tell Claude.
+- No log line holds the access code.
+
 ## 13. The keep-warm ping
 
 Every 5 minutes EventBridge Scheduler invokes the function directly with `{"source":"keep-warm"}`, which reaches `POST /api/warm` (section 12): one copy stays loaded between visitors, so the first visitor after a quiet spell usually lands on a warm copy ([ADR 0005](decisions/0005-serverless-deployment.md)). It keeps one copy, not two, and a copy AWS recycles is replaced by the next ping, not before. It costs about $0 (about 8,900 pings a month, inside the Scheduler and Lambda free tiers). `infra/keep_warm.tf` holds it.
@@ -635,7 +656,7 @@ A broken ping is silent: Lambda and Scheduler count the invoke as a success what
 aws logs tail /aws/lambda/travel-guide-backend --since 15m --region [region] | Select-String "warm|REPORT|Status:"
 ```
 
-- Count only the warm sets with **no** `warm: before_app_ms` line: pings are direct invokes, so they have none (the deploy script and the section 12 curl do). Expect about 3 (at least 2), about 5 minutes apart, mostly `load_ms=0`, and no `warm failed` or `Status:`.
+- Count only the warm sets with **no** `warm: before_app_ms` line: pings are direct invokes, so they have none (the deploy script and the section 12 curl do). Every line holds the logger name `travel_guide.api.warm:`, so read the message after it: lines whose message starts `warmdb:` are visitors' warm-ups (section 12, step 3), not pings; leave them out. Expect about 3 (at least 2), about 5 minutes apart, mostly `load_ms=0`, and no `warm failed` or `Status:`.
 - REPORT lines but no warm lines: the event isn't reaching the route (check the image's `AWS_LWA_PASS_THROUGH_PATH`).
 - Nothing at all: Scheduler isn't invoking. Read its metrics for the last 30 minutes:
 
@@ -648,7 +669,7 @@ $end = [DateTime]::UtcNow; $start = $end.AddMinutes(-30)
 
 ### 4. Ping or question?
 
-Lambda's `START`, `END` and `REPORT` lines don't name the route. One copy handles one request at a time, so everything between a `START` and its `REPORT` in the same log stream (the name before each line in `aws logs tail`) belongs to one request: `timings:` or `answer:` lines mean a question; `warm:` lines without `before_app_ms` mean a ping. An `INIT_REPORT` (a new copy failing to start) comes before the `START`, so read the stream around it.
+Lambda's `START`, `END` and `REPORT` lines don't name the route. One copy handles one request at a time, so everything between a `START` and its `REPORT` in the same log stream (the name before each line in `aws logs tail`) belongs to one request: `timings:` or `answer:` lines mean a question; `warm:` lines without `before_app_ms` mean a ping; `warmdb:` lines mean a visitor's warm-up (section 12, step 3). An `INIT_REPORT` (a new copy failing to start) comes before the `START`, so read the stream around it.
 
 ### Turn it off
 

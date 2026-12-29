@@ -50,6 +50,33 @@ def test_cap_of_zero_refuses_everything_on_today(db):
     assert count(db) is None
 
 
+def test_cap_state_with_no_row_today_is_not_full_and_writes_nothing(db):
+    assert guards.cap_state(db, 2) == (utc_today(db), False)
+    assert count(db) is None
+
+
+def test_cap_state_is_full_at_the_cap_and_agrees_with_reserve(db):
+    guards.reserve(db, 2)
+    assert guards.cap_state(db, 2) == (utc_today(db), False)  # one below the cap
+    guards.reserve(db, 2)
+    assert guards.cap_state(db, 2) == (utc_today(db), True)  # at the cap
+    assert guards.reserve(db, 2)[1] is False  # reserve agrees
+    assert count(db) == 2
+
+
+def test_cap_state_with_a_cap_of_zero_is_full(db):
+    assert guards.cap_state(db, 0) == (utc_today(db), True)
+    assert count(db) is None
+
+
+def test_cap_state_ignores_other_days(db):
+    db.execute(
+        "INSERT INTO daily_usage (day, questions) VALUES (%s, 5)",
+        (utc_today(db) - timedelta(days=1),),
+    )
+    assert guards.cap_state(db, 2) == (utc_today(db), False)
+
+
 def test_concurrent_reserves_never_pass_the_cap(db_url, db):
     def one(_):
         with connect(db_url, autocommit=True) as conn:
@@ -101,6 +128,26 @@ def test_store_closes_its_connection_before_claude_and_counts_the_question(db_ur
     assert response.status_code == 200
     assert response.json()["citations"][0]["article"] == "Halifax"
     assert count(db) == 1
+
+
+def test_warmdb_reads_the_cap_without_counting_and_refuses_once_it_is_full(db_url, db, monkeypatch):
+    model = type("Model", (), {"embed": lambda self, texts: [[0.0] * 384]})()
+    monkeypatch.setattr("travel_guide.api.warm.get_embedder", lambda: model)
+    app = create_app()
+    settings = Settings(_env_file=None, access_code="code", anthropic_api_key="key")
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[route.get_store] = lambda: route.Store(db_url, cap=1)
+    client = TestClient(app)
+
+    def warmdb():
+        return client.post("/api/warmdb", headers={"X-Access-Code": "code"}).status_code
+
+    assert warmdb() == 200
+    assert count(db) is None  # read, never counted
+    guards.reserve(db, 1)
+    assert warmdb() == 429
+    assert count(db) == 1
+    assert app.state.cap_memory.is_reached()
 
 
 def test_store_refund_survives_a_dead_database():

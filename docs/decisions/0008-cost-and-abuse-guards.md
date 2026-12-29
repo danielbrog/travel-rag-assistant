@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route); 2026-12-23 (the keep-warm ping; cap memory; CloudFront in front of the API)
+- Amended: 2026-12-15 by [0015](0015-answer-endpoint.md) (how the guards are built; the cost bound); 2026-12-16 by [0016](0016-follow-up-search-and-summary.md) (the cost bound); 2026-12-21 (where the spending limit sits); 2026-12-22 (the guide checks it; the throttle and the flood bound; the open warm route); 2026-12-23 (the keep-warm ping; cap memory; CloudFront in front of the API); 2026-12-29 (the warmdb route)
 
 ## Context
 
@@ -87,3 +87,7 @@ Two consequences Daniel accepted (2026-12-23):
 ## Amendment (2026-12-23): CloudFront in front of the API
 
 Slice 12e routes the site's `/api/*` through CloudFront to the API ([0005](0005-serverless-deployment.md)). The guards are unchanged: the access code, the throttle and the daily cap apply to every request, whichever address it came through. The direct API address stays reachable with the same guards, so going around CloudFront skips none of them.
+
+## Amendment (2026-12-29): the warmdb route
+
+`POST /api/warmdb` ([0005](0005-serverless-deployment.md)) requires the access code, like `/api/answer`, takes no place in the daily cap and never sends a message to Claude. A copy that remembers the cap is full answers 429 `daily_limit` without connecting; otherwise it reads today's count, and when that is full it answers 429 `daily_limit` and the copy remembers it, as it does after a refused question. The throttle covers it like any other route.

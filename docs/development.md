@@ -61,6 +61,8 @@ http://localhost:8000/api/health should show `{"status":"ok"}`, and http://local
 
 `curl.exe -X POST http://127.0.0.1:8000/api/warm` loads the embedding model and embeds one fixed text, as a deployed copy does before its first question (no access code, no database, no Claude; on Lambda it also reads the Neon URL from SSM and builds the Claude client). It answers `{"status":"ok"}`, or 503 `not_ready` with a `warm failed at <step>: <Class>` log line.
 
+`POST /api/warmdb` with the `X-Access-Code` header does the same, then reads today's question count from the database (Postgres must be running) without counting anything; on Lambda it also signs in to Claude. Locally, with an API key, there is no sign-in step. It answers `{"status":"ok"}`, 401 `access_denied` for a wrong code, 429 `daily_limit` when the cap is full, 503 `database_unavailable` when Postgres is down, 503 `not_configured` without `ACCESS_CODE` or Claude settings, or 503 `not_ready` with a `warmdb failed at <step>: <Class>` log line; its log lines start with `warmdb:`.
+
 ### Backend image
 
 The deployed backend is a container image (`backend/Dockerfile`, [ADR 0005](decisions/0005-serverless-deployment.md)): Python 3.12 slim, the locked packages, the embedding model built in, and AWS Lambda Web Adapter, which hands Lambda's requests to uvicorn on port 8080. Only the files `backend/.dockerignore` lets in reach it (source `.py`, `.sql` and `.toml`, the lockfile and the embedding snapshot), never `.env`. The build checks the built-in model against the embedding snapshot offline and fails if it differs. Docker Desktop must be running. From `backend/`:
