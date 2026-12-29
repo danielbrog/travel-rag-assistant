@@ -7,12 +7,18 @@
     [attr.maxlength]="maxLength"
     placeholder="Ask about travelling in Canada…"
     [value]="chat.draft()"
-    [disabled]="!chat.accessCode()"
+    [disabled]="!chat.accessCode() && !chat.keepBoxOpen()"
     (input)="chat.draft.set(box.value)"
     (keydown.enter)="onEnter($event)"
   ></textarea>
   <button type="submit" [disabled]="!canSend()">Send</button>
 </form>
+
+<!-- Always on the page, so screen readers announce the text when it appears. -->
+<p class="status" role="status">{{ chat.checking() ? 'Checking code…' : '' }}</p>
+@if (chat.limitReached()) {
+  <p class="warning" role="alert">{{ limitMessage }}</p>
+}
 
 @if (!chat.accessCode()) {
   <form class="code" (submit)="submitCode($event, codeInput.value)">

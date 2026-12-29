@@ -62,9 +62,18 @@ button:disabled {
   gap: 0.5rem;
 }
 
-.warning {
+.warning,
+.status {
   margin: 0.5rem 0 0;
   font-size: 0.875rem;
+}
+
+.status {
+  color: var(--muted);
+}
+
+.status:empty {
+  margin: 0;
 }
 
 .hint {

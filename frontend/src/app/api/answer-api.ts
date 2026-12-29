@@ -41,6 +41,8 @@ export const MAX_HISTORY = 3;
 export const MAX_HISTORY_ANSWER_CHARS = 8000;
 /** Just under API Gateway's 30-second limit, so the browser gives up first. */
 export const ANSWER_TIMEOUT_MS = 28_000;
+/** How long a question waits for the code check before it is sent anyway. */
+export const WARMDB_MAX_WAIT_MS = 20_000;
 
 @Injectable({ providedIn: 'root' })
 export class AnswerApi {
@@ -61,6 +63,19 @@ export class AnswerApi {
           return body;
         }),
       );
+  }
+
+  /**
+   * Checks the access code and wakes the guide (POST /api/warmdb, ADR 0017). Emits once on a
+   * 200, whatever its body; a failure carries the reply's status and code, as ask's does.
+   */
+  warm(accessCode: string): Observable<void> {
+    return this.http
+      .post('/api/warmdb', null, {
+        headers: { 'X-Access-Code': accessCode },
+        timeout: ANSWER_TIMEOUT_MS,
+      })
+      .pipe(map(() => undefined));
   }
 }
 
