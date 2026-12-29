@@ -1,7 +1,7 @@
 """The time limits in limits.py fit inside the gateway's 30 seconds (ADR 0015 amendment)."""
 
 from travel_guide import limits as t
-from travel_guide.answer import EXCHANGE_TIMEOUT
+from travel_guide.answer import EXCHANGE_TIMEOUT, MODELS_TIMEOUT
 
 
 def test_the_request_fits_inside_the_gateway_limit():
@@ -29,4 +29,20 @@ def test_the_exchange_client_uses_these_limits():
         t.EXCHANGE_CONNECT_S,
         t.EXCHANGE_WRITE_S,
         t.EXCHANGE_READ_S,
+    )
+
+
+def test_warmdb_still_fits_when_its_sign_in_starts_at_the_latest():
+    models = t.MODELS_CONNECT_S + t.MODELS_WRITE_S + t.MODELS_READ_S
+    # The sign-in (STS and the exchange, within the reserve) and the Models request.
+    end = t.LATEST_SIGNIN_S + t.SIGNIN_RESERVE_S + models
+    assert t.BEFORE_APP_S + end + t.RESPONSE_S <= t.GATEWAY_LIMIT_S
+    assert t.LATEST_SIGNIN_S > 0
+
+
+def test_the_models_request_uses_these_limits():
+    assert (MODELS_TIMEOUT.connect, MODELS_TIMEOUT.write, MODELS_TIMEOUT.read) == (
+        t.MODELS_CONNECT_S,
+        t.MODELS_WRITE_S,
+        t.MODELS_READ_S,
     )

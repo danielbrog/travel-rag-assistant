@@ -15,7 +15,7 @@ import time
 from starlette.requests import Request
 
 HEADER = "x-amzn-request-context"
-PREFIX = {"/api/answer": "timings", "/api/warm": "warm"}
+PREFIX = {"/api/answer": "timings", "/api/warm": "warm", "/api/warmdb": "warmdb"}
 # A sanity window, not a time limit: the gateway's and Lambda's clocks differ slightly (a warm
 # copy can come out a little negative), and a slow start can run past the gateway's 30 s.
 LOWEST_MS, HIGHEST_MS = -5_000, 900_000

@@ -9,7 +9,8 @@ ever comes from model text. Nothing here logs question or answer text (ADR 0009)
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
@@ -27,6 +28,9 @@ from travel_guide.limits import (
     EXCHANGE_READ_S,
     EXCHANGE_WRITE_S,
     MIN_CLAUDE_S,
+    MODELS_CONNECT_S,
+    MODELS_READ_S,
+    MODELS_WRITE_S,
     REQUEST_BUDGET_S,
     SIGNIN_RESERVE_S,
 )
@@ -41,6 +45,13 @@ EXCHANGE_TIMEOUT = httpx2.Timeout(
     write=EXCHANGE_WRITE_S,
     read=EXCHANGE_READ_S,
     pool=EXCHANGE_CONNECT_S,
+)
+# POST /api/warmdb's sign-in request (limits.LATEST_SIGNIN_S says when it may start).
+MODELS_TIMEOUT = httpx2.Timeout(
+    connect=MODELS_CONNECT_S,
+    write=MODELS_WRITE_S,
+    read=MODELS_READ_S,
+    pool=MODELS_CONNECT_S,
 )
 HISTORY_ANSWER_CHARS = 4000  # each earlier answer is cut to this before it is sent
 QUOTE_CHARS = 300
@@ -178,7 +189,7 @@ def ask_claude(
     timeout: float = CLAUDE_TIMEOUT_S,
 ) -> anthropic.types.Message:
     """One Claude call: thinking off, low effort, fixed max_tokens. Returns the raw message."""
-    try:
+    with _claude_errors():
         return client.messages.create(
             timeout=timeout,
             model=model,
@@ -193,6 +204,20 @@ def ask_claude(
             thinking={"type": "disabled"},
             output_config={"effort": "low"},
         )
+
+
+def sign_in(client: anthropic.Anthropic) -> None:
+    """Sign in ahead of a question: one Models list request, so the client fetches its Claude
+    token as a question would (renewed only by a later request). Never sends a message."""
+    with _claude_errors():
+        client.models.list(limit=1, timeout=MODELS_TIMEOUT)
+
+
+@contextmanager
+def _claude_errors() -> Iterator[None]:
+    """The SDK's errors as ours, the same for a question and a sign-in."""
+    try:
+        yield
     except anthropic.APIConnectionError as exc:  # includes timeouts
         raise ClaudeUnavailable("Claude API unreachable") from exc
     except anthropic.APIStatusError as exc:
