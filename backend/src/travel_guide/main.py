@@ -37,7 +37,8 @@ def create_app() -> FastAPI:
         title="Brog's Travel Guide API",
         docs_url="/api/docs",
         redoc_url=None,
-        openapi_url="/api/openapi.json",
+        # A developer tool: the deployed app serves no schema, and so no docs page either.
+        openapi_url=None if settings.database_url_parameter else "/api/openapi.json",
     )
     # One per app, so per Lambda copy (ADR 0008); on app.state so each test's app starts empty.
     app.state.cap_memory = guards.CapMemory()

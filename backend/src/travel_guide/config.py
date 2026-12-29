@@ -66,8 +66,9 @@ class Settings(BaseSettings):
     daily_question_cap: int = Field(default=200, ge=0)
 
     # Deployed app only. env: DATABASE_URL_PARAMETER, the name of the SSM SecureString holding the
-    # pooled Neon URL; when set, the answer route reads it instead of DATABASE_URL. The CLIs
-    # (migrate, ingest, eval) always use DATABASE_URL. env: AWS_REGION, set by Lambda itself.
+    # pooled Neon URL; when set, the answer route reads it instead of DATABASE_URL, and the app
+    # serves no API docs or schema. The CLIs (migrate, ingest, eval) always use DATABASE_URL.
+    # env: AWS_REGION, set by Lambda itself.
     database_url_parameter: str | None = None
     aws_region: str | None = None
     # Deployed app only: Claude sign-in by workload identity federation, under the SDK's own env
