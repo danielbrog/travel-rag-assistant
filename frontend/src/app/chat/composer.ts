@@ -27,6 +27,7 @@ export class Composer {
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
 
   protected readonly accessMessage = ERROR_MESSAGES.access;
+  protected readonly limitMessage = ERROR_MESSAGES.dailyLimit;
 
   protected readonly maxLength = MAX_QUESTION_CHARS;
   protected readonly canSend = computed(
@@ -34,9 +35,12 @@ export class Composer {
   );
 
   constructor() {
-    // After a wrong code, take the visitor straight back to the code field.
+    // After a wrong code, take the visitor straight back to the code field, unless they are
+    // typing a question (the box then stays open).
     effect(() => {
-      if (this.chat.codeRejected() && !this.chat.accessCode()) this.focus();
+      if (this.chat.codeRejected() && !this.chat.accessCode() && !this.chat.keepBoxOpen()) {
+        this.focus();
+      }
     });
   }
 

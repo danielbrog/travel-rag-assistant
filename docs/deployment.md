@@ -736,3 +736,16 @@ Finally, `$site` still loads the page and `$site/nothing-here` still answers 403
 ### Undo
 
 Delete the `api` origin, the `/api/*` behaviour and `aws_cloudfront_origin_request_policy.api` from `infra/cdn.tf`, and apply. Nothing holds data.
+
+## 15. The page's code check
+
+After Continue, the page sends the code once to `POST /api/warmdb` (section 12, step 3) and shows "Checking code…" under the question box until it answers ([ADR 0017](decisions/0017-chat-page-rendering-and-state.md)). The box stays usable; a question sent meanwhile waits for the check, at most 20 s. Check it once, after `py -3 -I scripts/deploy_site.py` (section 6) with a backend that has the route (section 12, step 3 passed).
+
+In a browser, with the developer tools' Network tab open:
+
+1. Enter the code from the README and Continue. One `POST /api/warmdb` answers `200`; "Checking code…" shows, then goes.
+2. Ask a question: one `POST /api/answer`, answered as before.
+3. Reload, enter a wrong code and Continue without typing: the code field comes back focused with "That access code didn't work", and no `POST /api/answer` is sent.
+4. Set the Network tab's throttling to a slow profile (a warm guide refuses a wrong code faster than you can type), reload, enter a wrong code, Continue and start typing at once: when the check answers `401`, the cursor stays in the question box, the code field comes back under it, and Send stays off until a good code. Set the throttling back after.
+
+The logs (section 12) show a `warmdb:` set for each Continue; it takes no place in the daily cap. Only step 2 uses one of the day's questions.

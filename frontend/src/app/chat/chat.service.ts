@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Observable, Subject, Subscription, race, switchMap, take, tap, timer } from 'rxjs';
 import {
   AnswerApi,
   AnswerReply,
@@ -7,6 +7,7 @@ import {
   MAX_HISTORY,
   MAX_HISTORY_ANSWER_CHARS,
   MAX_QUESTION_CHARS,
+  WARMDB_MAX_WAIT_MS,
 } from '../api/answer-api';
 import { ErrorKind, classifyError } from './errors';
 import { inProvince } from './narrow-question';
@@ -42,18 +43,35 @@ export class ChatService {
   readonly accessCode = signal<string | null>(null);
   readonly codeRejected = signal(false);
   readonly pending = computed(() => this.turns().some((t) => t.status === 'pending'));
+  /** The code check (POST /api/warmdb) after Continue is still running. */
+  readonly checking = signal(false);
+  /** The code check found today's question limit reached, with no question waiting. */
+  readonly limitReached = signal(false);
+  /**
+   * The code check rejected the code while the visitor was typing: the question box stays usable
+   * and keeps the focus, so a late reply never moves the cursor (ADR 0017).
+   */
+  readonly keepBoxOpen = signal(false);
 
   // Sent back exactly as the last reply returned them; never shown (ADR 0016).
   private summary = '';
   private suggestion: string | null = null;
   private nextId = 1;
   private inFlight?: Subscription;
+  private check?: Subscription;
+  private readonly checked = new Subject<void>();
+  /** The pending question is waiting for the code check, not yet sent. */
+  private held?: { id: number; question: string };
+  /** The box's text at Continue: only a change since then counts as typing. */
+  private draftAtCheck = '';
 
   setAccessCode(raw: string): boolean {
     const code = raw.trim();
     const ok = ACCESS_CODE.test(code);
     this.accessCode.set(ok ? code : null);
     this.codeRejected.set(!ok);
+    this.keepBoxOpen.set(false);
+    if (ok) this.checkCode(code);
     return ok;
   }
 
@@ -66,7 +84,23 @@ export class ChatService {
     const id = this.nextId++;
     const turn: Turn = { id, question, status: 'pending', ...(narrows && { narrows }) };
     this.turns.update((turns) => [...turns, turn]);
-    this.inFlight = this.api.ask(request, code).subscribe({
+    this.limitReached.set(false);
+    let ask: Observable<AnswerReply> = this.api.ask(request, code);
+    if (this.checking()) {
+      // Wait for the code check, at most 20 s, so the question goes to a guide already awake.
+      this.held = { id, question };
+      ask = race(this.checked, timer(WARMDB_MAX_WAIT_MS)).pipe(
+        take(1),
+        // Once the question goes, it gets its own answer: a late reply from the check is dropped.
+        tap(() => {
+          this.held = undefined;
+          this.check?.unsubscribe();
+          this.checking.set(false);
+        }),
+        switchMap(() => this.api.ask(request, code)),
+      );
+    }
+    this.inFlight = ask.subscribe({
       next: (reply) => {
         this.summary = reply.summary;
         this.suggestion = reply.suggested_question;
@@ -80,7 +114,8 @@ export class ChatService {
   /** Asks the last question again, after an error the visitor can retry. */
   retry(): void {
     const last = this.turns().at(-1);
-    if (last?.status !== 'error') return;
+    // Without a code, send would drop the question after it was taken off the screen.
+    if (last?.status !== 'error' || !this.accessCode()) return;
     this.turns.update((turns) => turns.slice(0, -1));
     this.send(last.question, last.narrows);
   }
@@ -98,7 +133,10 @@ export class ChatService {
   }
 
   newChat(): void {
+    // A held question goes too; the code check keeps running.
     this.inFlight?.unsubscribe();
+    this.held = undefined;
+    this.keepBoxOpen.set(false);
     this.turns.set([]);
     this.draft.set('');
     this.summary = '';
@@ -130,12 +168,69 @@ export class ChatService {
     return request;
   }
 
+  /**
+   * One check per Continue: a 200 lets a held question go; a 401 brings the code field back;
+   * a full daily cap shows the limit; any other reply is ignored, and the question decides.
+   */
+  private checkCode(code: string): void {
+    this.check?.unsubscribe();
+    this.checking.set(true);
+    this.draftAtCheck = this.draft();
+    this.check = this.api.warm(code).subscribe({
+      next: () => this.settle(),
+      error: (err: unknown) => {
+        const kind = classifyError(err);
+        if (kind === 'access') this.rejectChecked();
+        else if (kind === 'dailyLimit') this.limitChecked();
+        else this.settle();
+      },
+    });
+  }
+
+  private settle(): void {
+    this.checking.set(false);
+    this.checked.next();
+  }
+
+  private rejectChecked(): void {
+    this.checking.set(false);
+    const draft = this.draft();
+    this.keepBoxOpen.set(draft.trim() !== '' && draft !== this.draftAtCheck);
+    this.accessCode.set(null);
+    this.codeRejected.set(true);
+    if (this.held) {
+      // The held question goes back into the box, in place of anything typed since.
+      const { id, question } = this.held;
+      this.dropHeld();
+      this.turns.update((turns) => turns.filter((t) => t.id !== id));
+      this.draft.set(question);
+    }
+  }
+
+  private limitChecked(): void {
+    this.checking.set(false);
+    if (this.held) {
+      // Sending it now could only bring the same answer.
+      const { id } = this.held;
+      this.dropHeld();
+      this.update(id, { status: 'error', error: 'dailyLimit' });
+      return;
+    }
+    this.limitReached.set(true);
+  }
+
+  private dropHeld(): void {
+    this.inFlight?.unsubscribe();
+    this.held = undefined;
+  }
+
   private fail(id: number, question: string, kind: ErrorKind): void {
     if (kind === 'access') {
       // Back to the code field, with the question kept for after (unless they've typed another).
       this.turns.update((turns) => turns.filter((t) => t.id !== id));
       this.accessCode.set(null);
       this.codeRejected.set(true);
+      this.keepBoxOpen.set(false);
       if (!this.draft().trim()) this.draft.set(question);
       return;
     }

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-17
+- Amended: 2026-12-29 (the code check after Continue)
 
 ## Context
 
@@ -40,3 +41,15 @@ The chat page shows text written by Claude from Wikivoyage chunks, which is visi
 - Markdown the parser doesn't know (`#` headings, `_italics_`) shows its characters. If answers use it, extend the parser rather than switching to HTML.
 - A CloudFront 502 or 504 shows the "used a lot recently" message, as the contract says; slices 11 and 12 should check CloudFront errors carry no `code`.
 - A narrowed question can read a little oddly ("what's the weather in Yukon"); the province filter does the real narrowing. A visitor who wants a province for every question has to say so each time; a sticky filter is a later option.
+
+## Amendment (2026-12-29): the code check after Continue
+
+The page can't tell a good code from a wrong one until the server says so, and a visitor's first question used to pay for waking the guide (the database and the Claude sign-in) on top of its answer. So each Continue with a code that can go in a header now sends one `POST /api/warmdb` with it (no body, 28 s like a question, no retries; a newer code cancels the older check). It checks the code and wakes the guide without taking a place in the daily cap ([0005](0005-serverless-deployment.md), [0008](0008-cost-and-abuse-guards.md)).
+
+- While it runs, "Checking code…" shows under the box, which stays usable. A question sent meanwhile shows as pending and waits for the check, at most 20 s, then goes; so it reaches a guide that is already awake, and a wrong code costs it nothing.
+- **200:** the line goes and a waiting question is sent.
+- **401:** the code field comes back with "That access code didn't work". A waiting question is taken off the screen and put back in the box, in place of anything typed since (Daniel, 2026-12-29). If the visitor was typing, the box stays usable and keeps the cursor, so a late reply never moves it; Send stays off until a good code. Otherwise the code field takes the focus, as after a refused question.
+- **429 `daily_limit`:** the limit message shows under the box until a question goes out; a waiting question fails with that message instead of being sent.
+- **Anything else** (a 503, the throttle, no connection, a timeout): ignored; a waiting question is sent and gets its own answer.
+- A question already sent (after the 20 s) gets its own answer; a later reply from the check changes nothing.
+- "New chat" drops a waiting question; the check keeps running. "Try again" does nothing while the code field is showing, so the failed question stays on screen.

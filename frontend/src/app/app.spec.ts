@@ -23,9 +23,18 @@ describe('App', () => {
 
   const $ = <T extends Element>(selector: string) => page.querySelector(selector) as T;
 
-  async function enterCode(code: string) {
+  /** Enters a code; its check passes at once unless `pass` is false (then it stays open). */
+  async function enterCode(code: string, pass = true) {
     $<HTMLInputElement>('#access-code').value = code;
     $<HTMLFormElement>('form.code').dispatchEvent(new Event('submit'));
+    if (pass) http.expectOne('/api/warmdb').flush(null);
+    await fixture.whenStable();
+  }
+
+  async function refuseCheck() {
+    http
+      .expectOne('/api/warmdb')
+      .flush({ code: 'access_denied', message: 'x' }, { status: 401, statusText: 'x' });
     await fixture.whenStable();
   }
 
@@ -58,6 +67,59 @@ describe('App', () => {
     expect($('[role=alert]').textContent).toContain("didn't work");
     expect($<HTMLTextAreaElement>('#question').value).toBe('Where is Moraine Lake?');
     expect($('[role=log]')).toBeNull();
+  });
+
+  it('says it is checking the code, with the box usable, until the check passes', async () => {
+    await enterCode('open-sesame', false);
+    expect($('[role=status]').textContent).toContain('Checking code…');
+    expect($<HTMLTextAreaElement>('#question').disabled).toBe(false);
+    expect(document.activeElement?.id).toBe('question');
+    http.expectOne('/api/warmdb').flush(null);
+    await fixture.whenStable();
+    expect($('[role=status]').textContent).toBe('');
+  });
+
+  it('on a wrong code found by the check, brings the code field back focused', async () => {
+    await enterCode('wrong', false);
+    await refuseCheck();
+    expect(document.activeElement?.id).toBe('access-code');
+    expect($('[role=alert]').textContent).toContain("didn't work");
+    expect($<HTMLTextAreaElement>('#question').disabled).toBe(true);
+    expect($('[role=status]').textContent).toBe('');
+  });
+
+  it('on a wrong code found while typing, leaves the cursor in the box', async () => {
+    await enterCode('wrong', false);
+    const box = $<HTMLTextAreaElement>('#question');
+    box.value = 'Where is';
+    box.dispatchEvent(new Event('input'));
+    await refuseCheck();
+    expect(box.disabled).toBe(false);
+    expect(document.activeElement?.id).toBe('question');
+    expect($('[role=alert]').textContent).toContain("didn't work");
+    expect($<HTMLButtonElement>('form.ask button').disabled).toBe(true);
+  });
+
+  it('on a wrong code, puts a held question back in the box', async () => {
+    await enterCode('wrong', false);
+    await type('Where is Moraine Lake?');
+    http.expectNone('/api/answer');
+    expect($('[role=log]').textContent).toContain('Where is Moraine Lake?');
+    await type('and', { shiftKey: true });
+    await refuseCheck();
+    expect($<HTMLTextAreaElement>('#question').value).toBe('Where is Moraine Lake?');
+    expect(document.activeElement?.id).toBe('question');
+    expect($('[role=log]')).toBeNull();
+  });
+
+  it('shows the daily limit when the check finds it reached', async () => {
+    await enterCode('open-sesame', false);
+    http
+      .expectOne('/api/warmdb')
+      .flush({ code: 'daily_limit', message: 'x' }, { status: 429, statusText: 'x' });
+    await fixture.whenStable();
+    expect($('[role=alert]').textContent).toContain("Today's question limit");
+    expect($<HTMLTextAreaElement>('#question').disabled).toBe(false);
   });
 
   it('asks on Enter, shows the answer, and starts over on New chat', async () => {
