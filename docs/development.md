@@ -57,7 +57,7 @@ uv run ruff check .                             # lint
 uv run ruff format .                            # format
 ```
 
-http://localhost:8000/api/health should show `{"status":"ok"}`, and http://localhost:8000/api/docs shows the API docs. The health check never touches the database.
+http://localhost:8000/api/health should show `{"status":"ok"}`, and http://localhost:8000/api/docs shows the API docs (local only: the deployed app serves no docs or schema). The health check never touches the database.
 
 `curl.exe -X POST http://127.0.0.1:8000/api/warm` loads the embedding model and embeds one fixed text, as a deployed copy does before its first question (no access code, no database, no Claude; on Lambda it also reads the Neon URL from SSM and builds the Claude client). It answers `{"status":"ok"}`, or 503 `not_ready` with a `warm failed at <step>: <Class>` log line.
 
