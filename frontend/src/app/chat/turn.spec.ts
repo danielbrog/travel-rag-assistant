@@ -301,6 +301,14 @@ describe('TurnView', () => {
   it('shows a status while the answer is on its way', async () => {
     const el = await render({ id: 1, question: 'q', status: 'pending' });
     expect(el.querySelector('[role=status]')?.textContent).toContain('Looking through the guide');
+    expect(el.querySelector('.waking')?.textContent).toBe('');
+  });
+
+  it('adds a waking line under the status, keeping it, while the guide wakes', async () => {
+    const el = await render({ id: 1, question: 'q', status: 'pending', waking: true });
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Looking through the guide');
+    expect(el.querySelector('.waking')?.textContent).toBe('Waking up the guide…');
+    expect(el.querySelector('.waking')?.getAttribute('role')).toBe('status');
   });
 
   it('offers Try again on the last turn, but not for the daily limit or a rejected request', async () => {

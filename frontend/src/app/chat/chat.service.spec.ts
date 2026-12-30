@@ -311,6 +311,48 @@ describe('ChatService', () => {
       expect(chat.accessCode()).toBe('second-code');
     });
 
+    it('says the guide is waking after 2 seconds of waiting, until the question goes', () => {
+      vi.useFakeTimers();
+      const check = enterCode();
+      chat.send('q');
+      vi.advanceTimersByTime(1_999);
+      expect(chat.turns()[0].waking).toBeFalsy();
+      vi.advanceTimersByTime(1);
+      expect(chat.turns()[0].waking).toBe(true);
+      check.flush(null);
+      expect(chat.turns()[0]).toMatchObject({ status: 'pending', waking: false });
+      http.expectOne('/api/answer').flush(reply('a'));
+    });
+
+    it('never says the guide is waking when the check passed in time', () => {
+      vi.useFakeTimers();
+      const check = enterCode();
+      chat.send('q');
+      check.flush(null);
+      const answer = http.expectOne('/api/answer');
+      vi.advanceTimersByTime(5_000);
+      expect(chat.turns()[0].waking).toBe(false);
+      answer.flush(reply('a'));
+    });
+
+    it('does not say the guide is waking for a question sent after the check', () => {
+      vi.useFakeTimers();
+      chat.send('q');
+      vi.advanceTimersByTime(5_000);
+      expect(chat.turns()[0].waking).toBeUndefined();
+      http.expectOne('/api/answer').flush(reply('a'));
+    });
+
+    it('stops the waking timer on New chat', () => {
+      vi.useFakeTimers();
+      const check = enterCode();
+      chat.send('q');
+      expect(vi.getTimerCount()).toBe(2); // the waking line and the 20 s wait
+      chat.newChat();
+      expect(vi.getTimerCount()).toBe(0);
+      check.flush(null);
+    });
+
     it('lets a held question go when the check fails for another reason', () => {
       const check = enterCode();
       chat.send('q');

@@ -746,6 +746,7 @@ In a browser, with the developer tools' Network tab open:
 1. Enter the code from the README and Continue. One `POST /api/warmdb` answers `200`; "Checking code…" shows, then goes.
 2. Ask a question: one `POST /api/answer`, answered as before.
 3. Reload, enter a wrong code and Continue without typing: the code field comes back focused with "That access code didn't work", and no `POST /api/answer` is sent.
-4. Set the Network tab's throttling to a slow profile (a warm guide refuses a wrong code faster than you can type), reload, enter a wrong code, Continue and start typing at once: when the check answers `401`, the cursor stays in the question box, the code field comes back under it, and Send stays off until a good code. Set the throttling back after.
+4. Set the Network tab's throttling to a slow profile (a warm guide refuses a wrong code faster than you can type), reload, enter a wrong code, Continue and start typing at once: when the check answers `401`, the cursor stays in the question box, the code field comes back under it, and Send stays off until a good code.
+5. Set the throttling to 3G (about 2 s of latency per request; "Slow 3G" in older Chrome), reload, enter the README code, Continue and send a question at once: "Waking up the guide…" shows under "Looking through the guide…" and goes when the question is sent. Set the throttling back after.
 
-The logs (section 12) show a `warmdb:` set for each Continue; it takes no place in the daily cap. Only step 2 uses one of the day's questions.
+The logs (section 12) show a `warmdb:` set for each Continue; it takes no place in the daily cap. Steps 2 and 5 each use one of the day's questions.

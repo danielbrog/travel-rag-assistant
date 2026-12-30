@@ -3,6 +3,8 @@
 @switch (turn().status) {
   @case ('pending') {
     <p class="status" role="status">Looking through the guide…</p>
+    <!-- On the page while pending, so screen readers announce the text when it appears. -->
+    <p class="status waking" role="status">{{ turn().waking ? 'Waking up the guide…' : '' }}</p>
   }
   @case ('done') {
     <div class="answer">
