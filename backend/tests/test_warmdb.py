@@ -184,7 +184,9 @@ def test_in_time_it_signs_in_under_the_same_limit(monkeypatch):
 
 
 def test_a_full_cap_is_429_remembered_and_skips_the_sign_in(caplog):
-    client, store, claude = make_client(store=FakeStore(full=True), **FEDERATED)
+    # The memory's clock agrees with the fake database's day, whatever today's date is.
+    memory = guards.CapMemory(today=lambda: DAY)
+    client, store, claude = make_client(store=FakeStore(full=True), memory=memory, **FEDERATED)
     with caplog.at_level(logging.INFO):
         first, second = post(client), post(client)
     for response in (first, second):

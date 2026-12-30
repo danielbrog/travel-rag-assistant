@@ -28,9 +28,16 @@ export class App {
 
   constructor() {
     const injector = inject(Injector);
+    // Only a turn added, removed or answered: a waking line alone mustn't pull a visitor back.
+    const shown = computed(() =>
+      this.chat
+        .turns()
+        .map((t) => `${t.id}:${t.status}`)
+        .join(),
+    );
     // Bring the newest turn's top into view, so a new answer is read from its start.
     effect(() => {
-      this.chat.turns();
+      shown();
       afterNextRender(
         () => this.log()?.nativeElement.lastElementChild?.scrollIntoView?.({ block: 'start' }),
         { injector },

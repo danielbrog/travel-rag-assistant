@@ -1,5 +1,16 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, Subject, Subscription, race, switchMap, take, tap, timer } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  Subscription,
+  ignoreElements,
+  merge,
+  race,
+  switchMap,
+  take,
+  tap,
+  timer,
+} from 'rxjs';
 import {
   AnswerApi,
   AnswerReply,
@@ -7,6 +18,7 @@ import {
   MAX_HISTORY,
   MAX_HISTORY_ANSWER_CHARS,
   MAX_QUESTION_CHARS,
+  WAKING_AFTER_MS,
   WARMDB_MAX_WAIT_MS,
 } from '../api/answer-api';
 import { ErrorKind, classifyError } from './errors';
@@ -20,6 +32,8 @@ export interface Turn {
   error?: ErrorKind;
   /** Set on a turn asked through a province chip: the province, and the broad turn it replaces. */
   narrows?: Narrows;
+  /** The question has waited a while for the code check, so the guide is likely waking. */
+  waking?: boolean;
 }
 
 export interface Narrows {
@@ -89,13 +103,18 @@ export class ChatService {
     if (this.checking()) {
       // Wait for the code check, at most 20 s, so the question goes to a guide already awake.
       this.held = { id, question };
-      ask = race(this.checked, timer(WARMDB_MAX_WAIT_MS)).pipe(
+      const waking = timer(WAKING_AFTER_MS).pipe(
+        tap(() => this.update(id, { waking: true })),
+        ignoreElements(),
+      );
+      ask = merge(waking, race(this.checked, timer(WARMDB_MAX_WAIT_MS))).pipe(
         take(1),
         // Once the question goes, it gets its own answer: a late reply from the check is dropped.
         tap(() => {
           this.held = undefined;
           this.check?.unsubscribe();
           this.checking.set(false);
+          this.update(id, { waking: false });
         }),
         switchMap(() => this.api.ask(request, code)),
       );

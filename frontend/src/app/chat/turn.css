@@ -106,6 +106,15 @@
   color: var(--muted);
 }
 
+.waking {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.waking:empty {
+  margin: 0;
+}
+
 .warning {
   display: flex;
   flex-wrap: wrap;

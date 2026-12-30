@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { ChatService } from './chat/chat.service';
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -110,6 +111,35 @@ describe('App', () => {
     expect($<HTMLTextAreaElement>('#question').value).toBe('Where is Moraine Lake?');
     expect(document.activeElement?.id).toBe('question');
     expect($('[role=log]')).toBeNull();
+  });
+
+  it('scrolls to a new turn, but not again when only its waking line changes', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await enterCode('open-sesame', false);
+      await type('Where is Moraine Lake?');
+      const calls = scroll.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      const chat = TestBed.inject(ChatService);
+      chat.turns.update((turns) => turns.map((t) => ({ ...t, waking: true })));
+      await fixture.whenStable();
+      expect($('.waking').textContent).toBe('Waking up the guide…');
+      expect(scroll.mock.calls.length).toBe(calls);
+      http.expectOne('/api/warmdb').flush(null);
+      http.expectOne('/api/answer').flush({
+        answer: 'Near Lake Louise.',
+        citations: [],
+        provinces: [],
+        truncated: false,
+        summary: '',
+        suggested_question: null,
+      });
+      await fixture.whenStable();
+      expect(scroll.mock.calls.length).toBeGreaterThan(calls);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 
   it('shows the daily limit when the check finds it reached', async () => {

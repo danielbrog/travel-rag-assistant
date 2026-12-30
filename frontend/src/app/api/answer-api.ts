@@ -43,6 +43,8 @@ export const MAX_HISTORY_ANSWER_CHARS = 8000;
 export const ANSWER_TIMEOUT_MS = 28_000;
 /** How long a question waits for the code check before it is sent anyway. */
 export const WARMDB_MAX_WAIT_MS = 20_000;
+/** After this long waiting for the code check, the question says the guide is waking. */
+export const WAKING_AFTER_MS = 2_000;
 
 @Injectable({ providedIn: 'root' })
 export class AnswerApi {
